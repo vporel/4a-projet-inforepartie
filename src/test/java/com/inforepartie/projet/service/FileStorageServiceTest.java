@@ -85,6 +85,16 @@ class FileStorageServiceTest {
     }
 
     @Test
+    void rejectsFileOver10Mb() {
+        byte[] tooBig = new byte[(int) FileStorageService.MAX_FILE_SIZE + 1]; // 10 Mo + 1 octet
+
+        assertThatThrownBy(() -> storage.store(upload("grosse.jpg", tooBig)))
+                .isInstanceOf(StorageException.class)
+                .hasMessage("Fichier trop volumineux : 10 Mo maximum.");
+        assertThat(tempDir).isEmptyDirectory();
+    }
+
+    @Test
     void ignoresPathInOriginalFilename() throws IOException {
         StoredFile stored = storage.store(upload("../../etc/evil.png", image("png")));
 

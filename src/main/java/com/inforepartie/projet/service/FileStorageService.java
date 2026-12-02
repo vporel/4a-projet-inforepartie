@@ -44,6 +44,9 @@ public class FileStorageService {
             "image/gif", "gif",
             "image/webp", "webp");
 
+    /** Taille maximale d'une photo : 10 Mo (la limite Tomcat est un peu plus haute, voir application.properties). */
+    static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
+
     /**
      * Nombre maximal de pixels (largeur x hauteur), ex : 6000 x 4000 = 24 Mpx.
      * Une image décodée occupe environ 4 octets par pixel en mémoire :
@@ -80,6 +83,9 @@ public class FileStorageService {
     public StoredFile store(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new StorageException("Aucun fichier sélectionné.");
+        }
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new StorageException("Fichier trop volumineux : 10 Mo maximum.");
         }
         String contentType = detectContentType(file);
         checkDimensions(file);
