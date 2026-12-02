@@ -1,0 +1,134 @@
+package com.inforepartie.projet.service;
+
+import com.inforepartie.projet.config.StorageProperties;
+import com.inforepartie.projet.domain.entity.Photo;
+import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.Visibility;
+import com.inforepartie.projet.dto.PhotoUploadForm;
+import com.inforepartie.projet.repository.PhotoRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Test d'intégration de PhotoService : vraie base (H2 en mémoire) + vrai dossier (temporaire).
+ * @DataJpaTest ne démarre que la partie JPA ; on ajoute nos deux services avec @Import.
+ * Chaque test tourne dans une transaction annulée à la fin : la base repart vide.
+ */
+@DataJpaTest
+@Import({PhotoService.class, FileStorageService.class})
+@EnableConfigurationProperties(StorageProperties.class)
+class PhotoServiceTest {
+
+    /** static : le dossier doit exister avant le démarrage de Spring (partagé par les tests). */
+    @TempDir
+    static Path storageDir;
+
+    /** Remplace app.storage.location par le dossier temporaire. */
+    @DynamicPropertySource
+    static void storageLocation(DynamicPropertyRegistry registry) {
+        registry.add("app.storage.location", () -> storageDir.toString());
+    }
+
+    @Autowired
+    private PhotoService photoService;
+
+    @Autowired
+    private PhotoRepository photoRepository;
+
+    /** Écrit directement en base (en attendant le UserRepository de vporel). */
+    @Autowired
+    private TestEntityManager em;
+
+    private Utilisateur alice;
+
+    @BeforeEach
+    void createOwner() {
+        alice = new Utilisateur();
+        alice.setUsername("alice");
+        alice.setEmail("alice@example.com");
+        alice.setPasswordHash("pas-un-vrai-hash");
+        em.persist(alice);
+    }
+
+    @Test
+    void uploadSavesPhotoRowAndFiles() throws IOException {
+        PhotoUploadForm form = form("  Vacances  ", png(), "C:\\Users\\alice\\plage.png");
+
+        Photo saved = photoService.upload(form, alice);
+
+        Photo inDb = photoRepository.findById(saved.getId()).orElseThrow();
+        assertThat(inDb.getTitle()).isEqualTo("Vacances");              // espaces retirés
+        assertThat(inDb.getDescription()).isNull();                     // vide -> NULL
+        assertThat(inDb.getOriginalFilename()).isEqualTo("plage.png");  // chemin retiré
+        assertThat(inDb.getContentType()).isEqualTo("image/png");
+        assertThat(inDb.getVisibility()).isEqualTo(Visibility.PRIVATE);
+        assertThat(inDb.getOwner().getId()).isEqualTo(alice.getId());
+        assertThat(storageDir.resolve(inDb.getStorageFilename())).exists();
+        assertThat(storageDir.resolve(inDb.getThumbnailFilename())).exists();
+    }
+
+    @Test
+    void databaseErrorDeletesWrittenFiles() throws IOException {
+        // 101 caractères : la colonne title est VARCHAR(100). En vrai, @Valid l'aurait refusé avant ;
+        // ici on appelle le service directement pour provoquer une erreur SQL.
+        PhotoUploadForm form = form("x".repeat(101), png(), "a.png");
+        List<Path> filesBefore = listFiles();
+
+        assertThatThrownBy(() -> photoService.upload(form, alice))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(listFiles()).isEqualTo(filesBefore); // ni image ni miniature orpheline
+    }
+
+    @Test
+    void invalidFileSavesNothing() {
+        PhotoUploadForm form = form("Faux", "je suis du texte".getBytes(), "photo.jpg");
+
+        assertThatThrownBy(() -> photoService.upload(form, alice))
+                .isInstanceOf(StorageException.class);
+
+        assertThat(photoRepository.count()).isZero();
+    }
+
+    // ------------------------------------------------------------------ outils
+
+    private static PhotoUploadForm form(String title, byte[] content, String originalName) {
+        PhotoUploadForm form = new PhotoUploadForm();
+        form.setTitle(title);
+        form.setDescription("   ");
+        form.setFile(new MockMultipartFile("file", originalName, "image/png", content));
+        return form;
+    }
+
+    private static byte[] png() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(20, 10, BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
+    }
+
+    private static List<Path> listFiles() throws IOException {
+        try (var files = Files.list(storageDir)) {
+            return files.sorted().toList();
+        }
+    }
+}
