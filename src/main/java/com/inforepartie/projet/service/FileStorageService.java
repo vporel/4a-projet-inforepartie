@@ -5,12 +5,17 @@ import org.apache.tika.Tika;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,6 +36,13 @@ public class FileStorageService {
             "image/gif", "gif",
             "image/webp", "webp");
 
+    /**
+     * Nombre maximal de pixels (largeur x hauteur), ex : 6000 x 4000 = 24 Mpx.
+     * Une image décodée occupe environ 4 octets par pixel en mémoire :
+     * 25 Mpx = 100 Mo, à comparer aux 768 Mo du conteneur app.
+     */
+    static final long MAX_PIXELS = 25_000_000L;
+
     /** Détecteur de type par les premiers octets (sans regarder le nom du fichier). */
     private final Tika tika = new Tika();
 
@@ -44,6 +56,9 @@ public class FileStorageService {
         } catch (IOException e) {
             throw new StorageException("Impossible de créer le dossier de stockage.", e);
         }
+        // Enregistre les lecteurs d'images ajoutés par des bibliothèques (WebP de TwelveMonkeys).
+        // Utile dans le jar Spring Boot, où ImageIO ne les trouve pas toujours tout seul.
+        ImageIO.scanForPlugins();
     }
 
     /**
@@ -56,6 +71,7 @@ public class FileStorageService {
             throw new StorageException("Aucun fichier sélectionné.");
         }
         String contentType = detectContentType(file);
+        checkDimensions(file);
         String storageFilename = UUID.randomUUID() + "." + ALLOWED_TYPES.get(contentType);
         Path target = resolveInside(storageFilename);
 
@@ -87,6 +103,34 @@ public class FileStorageService {
             throw new StorageException("Format refusé : seuls JPEG, PNG, GIF et WebP sont acceptés.");
         }
         return detected;
+    }
+
+    /**
+     * Refuse les images trop grandes en pixels, AVANT de les décoder.
+     * Un fichier léger (quelques Ko) peut annoncer 30 000 x 30 000 pixels
+     * (« bombe de décompression ») : le décoder saturerait la mémoire de la JVM.
+     * On lit donc seulement l'en-tête de l'image, qui contient ses dimensions.
+     */
+    private void checkDimensions(MultipartFile file) {
+        try (InputStream in = file.getInputStream();
+             ImageInputStream iis = new MemoryCacheImageInputStream(in)) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (!readers.hasNext()) {
+                throw new StorageException("Image illisible.");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(iis, true, true);
+                long pixels = (long) reader.getWidth(0) * reader.getHeight(0); // lit l'en-tête seulement
+                if (pixels > MAX_PIXELS) {
+                    throw new StorageException("Image trop grande : 25 millions de pixels maximum.");
+                }
+            } finally {
+                reader.dispose(); // libère les ressources du lecteur
+            }
+        } catch (IOException e) {
+            throw new StorageException("Image illisible.", e);
+        }
     }
 
     /**

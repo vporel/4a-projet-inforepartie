@@ -10,10 +10,12 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -91,7 +93,42 @@ class FileStorageServiceTest {
         }
     }
 
+    @Test
+    void rejectsPixelBomb() {
+        // Quelques dizaines d'octets, mais l'en-tête annonce 30 000 x 30 000 = 900 Mpx
+        byte[] bomb = pngHeader(30_000, 30_000);
+
+        assertThatThrownBy(() -> storage.store(upload("bombe.png", bomb)))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("trop grande");
+        assertThat(tempDir).isEmptyDirectory();
+    }
+
+    @Test
+    void rejectsCorruptedImage() {
+        // Commence comme un PNG (Tika dit image/png) mais la suite est illisible
+        byte[] corrupted = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
+
+        assertThatThrownBy(() -> storage.store(upload("casse.png", corrupted)))
+                .isInstanceOf(StorageException.class)
+                .hasMessage("Image illisible.");
+    }
+
     // ------------------------------------------------------------------ outils
+
+    /** Début de fichier PNG (signature + bloc IHDR) annonçant les dimensions voulues. */
+    private static byte[] pngHeader(int width, int height) {
+        ByteBuffer ihdr = ByteBuffer.allocate(17)
+                .put("IHDR".getBytes(StandardCharsets.US_ASCII))
+                .putInt(width).putInt(height)
+                .put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0); // 8 bits, RGB
+        CRC32 crc = new CRC32();
+        crc.update(ihdr.array());
+        return ByteBuffer.allocate(8 + 4 + 17 + 4)
+                .put(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A})
+                .putInt(13).put(ihdr.array()).putInt((int) crc.getValue())
+                .array();
+    }
 
     /** Fichier envoyé avec un Content-Type mensonger : le service doit l'ignorer. */
     private static MockMultipartFile upload(String originalName, byte[] content) {

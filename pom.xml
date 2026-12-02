@@ -78,6 +78,12 @@
             <artifactId>tika-core</artifactId>
             <version>4.2.0</version>
         </dependency>
+        <!-- Lecture du WebP par ImageIO (Java ne lit nativement que JPEG, PNG, GIF, BMP) -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.15.3</version>
+        </dependency>
                 <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
