@@ -2,6 +2,7 @@ package com.inforepartie.projet.controller;
 
 import com.inforepartie.projet.domain.entity.Utilisateur;
 import com.inforepartie.projet.repository.UserRepository;
+import com.inforepartie.projet.service.FileStorageService;
 import com.inforepartie.projet.service.PhotoService;
 import com.inforepartie.projet.service.StorageException;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,9 @@ class PhotoControllerTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private FileStorageService storage;
 
     private final Utilisateur alice = new Utilisateur();
 

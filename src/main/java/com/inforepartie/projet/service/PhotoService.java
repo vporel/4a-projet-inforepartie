@@ -2,8 +2,10 @@ package com.inforepartie.projet.service;
 
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.Visibility;
 import com.inforepartie.projet.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.PhotoRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +56,25 @@ public class PhotoService {
             deleteQuietly(stored.thumbnailFilename(), e);
             throw e;
         }
+    }
+
+    /**
+     * Renvoie une photo si l'utilisateur a le droit de la voir.
+     * Règle provisoire : le propriétaire, ou tout le monde si la photo est publique.
+     * Les partages (table partage) seront ajoutés avec le SecurityService.
+     *
+     * @throws PhotoNotFoundException si la photo n'existe pas (404)
+     * @throws AccessDeniedException  si elle existe mais n'est pas visible (403)
+     */
+    @Transactional(readOnly = true) // owner est LAZY : il est chargé ici, dans la transaction
+    public Photo findViewable(Long id, String username) {
+        Photo photo = photoRepository.findById(id).orElseThrow(() -> new PhotoNotFoundException(id));
+        boolean isPublic = photo.getVisibility() == Visibility.PUBLIC;
+        boolean isOwner = photo.getOwner().getUsername().equals(username);
+        if (!isPublic && !isOwner) {
+            throw new AccessDeniedException("Accès refusé à cette photo.");
+        }
+        return photo;
     }
 
     /**
