@@ -4,6 +4,7 @@ import com.inforepartie.projet.config.StorageProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.Resource;
 import org.springframework.mock.web.MockMultipartFile;
 
 import javax.imageio.ImageIO;
@@ -134,6 +135,39 @@ class FileStorageServiceTest {
         assertThatThrownBy(() -> storage.store(upload("casse.png", corrupted)))
                 .isInstanceOf(StorageException.class)
                 .hasMessage("Image illisible.");
+    }
+
+    @Test
+    void loadsStoredFile() throws IOException {
+        byte[] png = image("png");
+        StoredFile stored = storage.store(upload("a.png", png));
+
+        Resource resource = storage.load(stored.storageFilename());
+
+        assertThat(resource.getContentAsByteArray()).isEqualTo(png);   // mêmes octets
+    }
+
+    @Test
+    void loadRejectsUnknownFileAndPathTraversal() {
+        assertThatThrownBy(() -> storage.load("inconnu.jpg"))
+                .isInstanceOf(StoredFileNotFoundException.class);
+        assertThatThrownBy(() -> storage.load("../../etc/passwd"))
+                .isInstanceOf(StorageException.class);
+    }
+
+    @Test
+    void deletesImageAndThumbnail() throws IOException {
+        StoredFile stored = storage.store(upload("a.png", image("png")));
+
+        assertThat(storage.delete(stored.storageFilename())).isTrue();
+        assertThat(storage.delete(stored.thumbnailFilename())).isTrue();
+        assertThat(tempDir).isEmptyDirectory();
+    }
+
+    @Test
+    void deleteOfMissingOrNullFileReturnsFalse() {
+        assertThat(storage.delete("inconnu.jpg")).isFalse();
+        assertThat(storage.delete(null)).isFalse();
     }
 
     // ------------------------------------------------------------------ outils

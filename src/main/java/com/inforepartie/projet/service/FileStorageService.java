@@ -2,6 +2,8 @@ package com.inforepartie.projet.service;
 
 import com.inforepartie.projet.config.StorageProperties;
 import org.apache.tika.Tika;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -100,6 +102,38 @@ public class FileStorageService {
             // Pas de miniature = envoi raté : on ne laisse pas l'original orphelin sur le disque
             deleteQuietly(target);
             throw e;
+        }
+    }
+
+    /**
+     * Charge un fichier enregistré pour l'envoyer au navigateur.
+     * Attention : aucun contrôle de droits ici, il doit être fait AVANT par le SecurityService.
+     *
+     * @param filename nom stocké en base (storage_filename ou thumbnail_filename)
+     */
+    public Resource load(String filename) {
+        Path file = resolveInside(filename);
+        if (!Files.isRegularFile(file)) {
+            throw new StoredFileNotFoundException(filename);
+        }
+        return new FileSystemResource(file);
+    }
+
+    /**
+     * Supprime un fichier enregistré (image ou miniature).
+     * ON DELETE CASCADE supprime les lignes en base, pas les fichiers : c'est à nous de le faire.
+     *
+     * @param filename nom stocké en base, peut être null (photo sans miniature)
+     * @return true si un fichier a été supprimé, false s'il n'existait pas
+     */
+    public boolean delete(String filename) {
+        if (filename == null) {
+            return false;
+        }
+        try {
+            return Files.deleteIfExists(resolveInside(filename));
+        } catch (IOException e) {
+            throw new StorageException("Échec de la suppression du fichier.", e);
         }
     }
 
