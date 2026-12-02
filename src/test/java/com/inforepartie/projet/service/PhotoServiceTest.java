@@ -15,6 +15,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -63,11 +64,8 @@ class PhotoServiceTest {
 
     @BeforeEach
     void createOwner() {
-        alice = new Utilisateur();
-        alice.setUsername("alice");
-        alice.setEmail("alice@example.com");
-        alice.setPasswordHash("pas-un-vrai-hash");
-        em.persist(alice);
+        alice = user("alice");
+        user("bob"); // un autre utilisateur, qui n'est pas propriétaire
     }
 
     @Test
@@ -110,7 +108,46 @@ class PhotoServiceTest {
         assertThat(photoRepository.count()).isZero();
     }
 
+    @Test
+    void ownerCanViewPrivatePhoto() throws IOException {
+        Photo photo = photoService.upload(form("Privée", png(), "a.png"), alice); // PRIVATE par défaut
+
+        assertThat(photoService.findViewable(photo.getId(), "alice")).isSameAs(photo);
+    }
+
+    @Test
+    void otherUserCanViewPublicPhoto() throws IOException {
+        PhotoUploadForm form = form("Publique", png(), "a.png");
+        form.setVisibility(Visibility.PUBLIC);
+        Photo photo = photoService.upload(form, alice);
+
+        assertThat(photoService.findViewable(photo.getId(), "bob")).isSameAs(photo);
+    }
+
+    @Test
+    void otherUserCannotViewPrivatePhoto() throws IOException {
+        Photo photo = photoService.upload(form("Privée", png(), "a.png"), alice);
+
+        assertThatThrownBy(() -> photoService.findViewable(photo.getId(), "bob"))
+                .isInstanceOf(AccessDeniedException.class); // -> 403
+    }
+
+    @Test
+    void unknownPhotoIsNotFound() {
+        assertThatThrownBy(() -> photoService.findViewable(999_999L, "alice"))
+                .isInstanceOf(PhotoNotFoundException.class); // -> 404
+    }
+
     // ------------------------------------------------------------------ outils
+
+    /** Crée un utilisateur en base. */
+    private Utilisateur user(String username) {
+        Utilisateur user = new Utilisateur();
+        user.setUsername(username);
+        user.setEmail(username + "@example.com");
+        user.setPasswordHash("pas-un-vrai-hash");
+        return em.persist(user);
+    }
 
     private static PhotoUploadForm form(String title, byte[] content, String originalName) {
         PhotoUploadForm form = new PhotoUploadForm();
