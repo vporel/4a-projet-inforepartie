@@ -7,6 +7,9 @@
 <body>
 <h1>Envoyer une photo</h1>
 
+<!--/* Message transmis après la redirection (flash attribute), affiché une seule fois */-->
+<p th:if="${success}" th:text="${success}" role="status">Photo envoyée.</p>
+
 <!--/* enctype multipart : obligatoire pour envoyer un fichier.
      th:action (et pas action) : Thymeleaf ajoute le jeton CSRF caché, sinon Spring Security répond 403. */-->
 <form th:action="@{/photos}" th:object="${form}" method="post" enctype="multipart/form-data">
@@ -16,6 +19,7 @@
         <!--/* accept : simple confort pour le navigateur, le vrai contrôle est fait côté serveur */-->
         <input type="file" id="file" name="file" required
                accept="image/jpeg,image/png,image/gif,image/webp">
+        <span th:if="${#fields.hasErrors('file')}" th:errors="*{file}">Erreur fichier</span>
     </div>
 
     <div>
