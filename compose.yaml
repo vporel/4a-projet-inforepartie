@@ -1,10 +1,38 @@
 services:
-  mariadb:
-    image: 'mariadb:latest'
+  db:
+    image: mariadb:11
+    restart: unless-stopped
     environment:
-      - 'MARIADB_DATABASE=mydatabase'
-      - 'MARIADB_PASSWORD=secret'
-      - 'MARIADB_ROOT_PASSWORD=verysecret'
-      - 'MARIADB_USER=myuser'
+      MARIADB_DATABASE: ${DB_NAME:-fotosharing}
+      MARIADB_USER: ${DB_USER:-fotosharing}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD manquant dans .env}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./db/init/fotoshare_schema.sql:/docker-entrypoint-initdb.d/01-fotoshare_schema.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mariadb://db:3306/${DB_NAME:-fotosharing}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-fotosharing}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+    volumes:
+      - photos:/data/photos
     ports:
-      - '3306'
+      - "8080:8080"
+
+volumes:
+  db_data:
+  photos:
