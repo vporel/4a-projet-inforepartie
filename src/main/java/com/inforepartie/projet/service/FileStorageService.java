@@ -9,12 +9,18 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +48,9 @@ public class FileStorageService {
      * 25 Mpx = 100 Mo, à comparer aux 768 Mo du conteneur app.
      */
     static final long MAX_PIXELS = 25_000_000L;
+
+    /** Largeur des miniatures affichées dans la grille de photos. */
+    static final int THUMBNAIL_WIDTH = 300;
 
     /** Détecteur de type par les premiers octets (sans regarder le nom du fichier). */
     private final Tika tika = new Tika();
@@ -75,13 +84,22 @@ public class FileStorageService {
         String storageFilename = UUID.randomUUID() + "." + ALLOWED_TYPES.get(contentType);
         Path target = resolveInside(storageFilename);
 
+        long size;
         try (InputStream in = file.getInputStream()) {
-            long size = Files.copy(in, target); // sans REPLACE_EXISTING : n'écrase jamais un fichier
-            return new StoredFile(storageFilename, contentType, size);
+            size = Files.copy(in, target); // sans REPLACE_EXISTING : n'écrase jamais un fichier
         } catch (FileAlreadyExistsException e) {
             throw new StorageException("Échec de l'enregistrement, veuillez réessayer.", e);
         } catch (IOException e) {
             throw new StorageException("Échec de l'enregistrement du fichier.", e);
+        }
+
+        try {
+            String thumbnailFilename = createThumbnail(target);
+            return new StoredFile(storageFilename, thumbnailFilename, contentType, size);
+        } catch (RuntimeException e) {
+            // Pas de miniature = envoi raté : on ne laisse pas l'original orphelin sur le disque
+            deleteQuietly(target);
+            throw e;
         }
     }
 
@@ -130,6 +148,59 @@ public class FileStorageService {
             }
         } catch (IOException e) {
             throw new StorageException("Image illisible.", e);
+        }
+    }
+
+    /**
+     * Crée la miniature d'une image déjà enregistrée (et dont la taille a été vérifiée).
+     * Largeur THUMBNAIL_WIDTH, proportions conservées, toujours en JPEG, sous son propre UUID.
+     *
+     * @return le nom du fichier miniature
+     */
+    private String createThumbnail(Path original) {
+        BufferedImage image;
+        try {
+            image = ImageIO.read(original.toFile()); // décode l'image (sans danger après checkDimensions)
+        } catch (IOException e) {
+            throw new StorageException("Image illisible.", e);
+        }
+        if (image == null) {
+            throw new StorageException("Image illisible.");
+        }
+
+        // Petite image : on ne l'agrandit pas
+        int width = Math.min(THUMBNAIL_WIDTH, image.getWidth());
+        int height = Math.max(1, Math.round((float) image.getHeight() * width / image.getWidth()));
+
+        // TYPE_INT_RGB : pas de transparence, car le JPEG ne la gère pas
+        BufferedImage thumbnail = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = thumbnail.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, width, height);                  // fond blanc sous les zones transparentes
+            g.drawImage(image, 0, 0, width, height, null);    // redimensionne en dessinant
+        } finally {
+            g.dispose();
+        }
+
+        String thumbnailFilename = UUID.randomUUID() + ".jpg";
+        Path target = resolveInside(thumbnailFilename);
+        try (OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW)) {
+            ImageIO.write(thumbnail, "jpg", out);
+        } catch (IOException e) {
+            deleteQuietly(target);
+            throw new StorageException("Échec de la création de la miniature.", e);
+        }
+        return thumbnailFilename;
+    }
+
+    /** Supprime un fichier sans lever d'erreur (utilisé pour nettoyer après un échec). */
+    private static void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // rien de plus à faire : l'erreur d'origine est déjà remontée
         }
     }
 

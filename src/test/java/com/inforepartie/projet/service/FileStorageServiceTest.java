@@ -87,10 +87,32 @@ class FileStorageServiceTest {
     void ignoresPathInOriginalFilename() throws IOException {
         StoredFile stored = storage.store(upload("../../etc/evil.png", image("png")));
 
-        // Le fichier est bien DANS le dossier de stockage, sous un nom UUID
+        // L'image et sa miniature sont bien DANS le dossier de stockage, sous des noms UUID
         try (var files = Files.list(tempDir)) {      // flux fermé automatiquement
-            assertThat(files).containsExactly(tempDir.resolve(stored.storageFilename()));
+            assertThat(files).containsExactlyInAnyOrder(
+                    tempDir.resolve(stored.storageFilename()),
+                    tempDir.resolve(stored.thumbnailFilename()));
         }
+    }
+
+    @Test
+    void createsThumbnail300pxWideKeepingProportions() throws IOException {
+        StoredFile stored = storage.store(upload("paysage.png", image("png", 1200, 800)));
+
+        assertThat(stored.thumbnailFilename())
+                .matches("[0-9a-f-]{36}\\.jpg")
+                .isNotEqualTo(stored.storageFilename());
+        BufferedImage thumb = ImageIO.read(tempDir.resolve(stored.thumbnailFilename()).toFile());
+        assertThat(thumb.getWidth()).isEqualTo(300);
+        assertThat(thumb.getHeight()).isEqualTo(200);   // 1200x800 -> 300x200
+    }
+
+    @Test
+    void doesNotEnlargeSmallImages() throws IOException {
+        StoredFile stored = storage.store(upload("petit.webp", TINY_WEBP)); // 1x1 pixel
+
+        BufferedImage thumb = ImageIO.read(tempDir.resolve(stored.thumbnailFilename()).toFile());
+        assertThat(thumb.getWidth()).isEqualTo(1);
     }
 
     @Test
@@ -137,7 +159,12 @@ class FileStorageServiceTest {
 
     /** Vraie image 10x10 générée en mémoire (png, jpg ou gif). */
     private static byte[] image(String format) throws IOException {
-        BufferedImage img = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
+        return image(format, 10, 10);
+    }
+
+    /** Vraie image de la taille voulue, générée en mémoire. */
+    private static byte[] image(String format, int width, int height) throws IOException {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(img, format, out);
         return out.toByteArray();
