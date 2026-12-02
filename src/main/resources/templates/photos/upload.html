@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Envoyer une photo</title>
+</head>
+<body>
+<h1>Envoyer une photo</h1>
+
+<!--/* enctype multipart : obligatoire pour envoyer un fichier.
+     th:action (et pas action) : Thymeleaf ajoute le jeton CSRF caché, sinon Spring Security répond 403. */-->
+<form th:action="@{/photos}" th:object="${form}" method="post" enctype="multipart/form-data">
+
+    <div>
+        <label for="file">Image (JPEG, PNG, GIF ou WebP, 10 Mo max)</label>
+        <!--/* accept : simple confort pour le navigateur, le vrai contrôle est fait côté serveur */-->
+        <input type="file" id="file" name="file" required
+               accept="image/jpeg,image/png,image/gif,image/webp">
+    </div>
+
+    <div>
+        <label for="title">Titre</label>
+        <input type="text" th:field="*{title}" maxlength="100" required>
+        <!--/* th:errors : message de @NotBlank / @Size, échappé par Thymeleaf */-->
+        <span th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Erreur titre</span>
+    </div>
+
+    <div>
+        <label for="description">Description (facultative)</label>
+        <textarea th:field="*{description}" maxlength="2000" rows="4"></textarea>
+        <span th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Erreur description</span>
+    </div>
+
+    <fieldset>
+        <legend>Visibilité</legend>
+        <th:block th:each="v : ${visibilities}">
+            <input type="radio" th:field="*{visibility}" th:value="${v}">
+            <label th:for="${#ids.prev('visibility')}" th:text="${v == T(com.inforepartie.projet.domain.entity.Visibility).PUBLIC} ? 'Publique' : 'Privée'">Privée</label>
+        </th:block>
+    </fieldset>
+
+    <button type="submit">Envoyer</button>
+</form>
+</body>
+</html>
