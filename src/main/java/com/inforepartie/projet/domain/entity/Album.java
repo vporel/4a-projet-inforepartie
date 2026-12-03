@@ -30,7 +30,7 @@ public class Album {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
-    private Utilisateur owner;
+    private User owner;
 
     /** Table de liaison album_photo. */
     @ManyToMany

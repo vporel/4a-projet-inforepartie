@@ -1,7 +1,7 @@
 package com.inforepartie.projet.service;
 
 import com.inforepartie.projet.domain.entity.Photo;
-import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
 import com.inforepartie.projet.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.PhotoRepository;
@@ -33,7 +33,7 @@ public class PhotoService {
      * @param owner utilisateur connecté, propriétaire de la photo
      */
     @Transactional
-    public Photo upload(PhotoUploadForm form, Utilisateur owner) {
+    public Photo upload(PhotoUploadForm form, User owner) {
         Objects.requireNonNull(owner, "owner"); // vérifié avant d'écrire quoi que ce soit sur le disque
 
         StoredFile stored = storage.store(form.getFile()); // contrôles de sécurité du fichier

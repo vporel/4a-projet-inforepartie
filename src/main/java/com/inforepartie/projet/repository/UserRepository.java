@@ -1,17 +1,15 @@
 package com.inforepartie.projet.repository;
 
-import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
-/**
- * Accès à la table utilisateur.
- * Spring génère le SQL à partir du nom de la méthode :
- * findByUsername -> SELECT ... FROM utilisateur WHERE username = ?
- */
-public interface UserRepository extends JpaRepository<Utilisateur, Long> {
+public interface UserRepository extends JpaRepository<User, Long> {
 
-    /** Optional : l'utilisateur peut ne pas exister, on oblige l'appelant à gérer ce cas. */
-    Optional<Utilisateur> findByUsername(String username);
+    Optional<User> findByUsername(String username);
+
+    boolean existsByUsername(String username);
+
+    boolean existsByEmail(String email);
 }

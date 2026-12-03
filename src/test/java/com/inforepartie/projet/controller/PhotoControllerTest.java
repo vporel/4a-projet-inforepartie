@@ -1,7 +1,7 @@
 package com.inforepartie.projet.controller;
 
 import com.inforepartie.projet.domain.entity.Photo;
-import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.repository.UserRepository;
 import com.inforepartie.projet.service.FileStorageService;
 import com.inforepartie.projet.service.PhotoNotFoundException;
@@ -59,7 +59,7 @@ class PhotoControllerTest {
     @MockitoBean
     private FileStorageService storage;
 
-    private final Utilisateur alice = new Utilisateur();
+    private final User alice = new User();
 
     /** Le contenu n'a pas d'importance : PhotoService est simulé. */
     private final MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[]{1});

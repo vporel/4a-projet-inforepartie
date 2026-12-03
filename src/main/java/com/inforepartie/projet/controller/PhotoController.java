@@ -1,7 +1,7 @@
 package com.inforepartie.projet.controller;
 
 import com.inforepartie.projet.domain.entity.Photo;
-import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
 import com.inforepartie.projet.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.UserRepository;
@@ -64,7 +64,7 @@ public class PhotoController {
         if (result.hasErrors()) {
             return "photos/upload"; // erreurs de @NotBlank, @Size...
         }
-        Utilisateur owner = userRepository.findByUsername(principal.getName())
+        User owner = userRepository.findByUsername(principal.getName())
                 .orElseThrow(() -> new IllegalStateException("Utilisateur connecté introuvable."));
         try {
             photoService.upload(form, owner);

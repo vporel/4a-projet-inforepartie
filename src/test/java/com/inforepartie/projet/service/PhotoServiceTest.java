@@ -2,7 +2,7 @@ package com.inforepartie.projet.service;
 
 import com.inforepartie.projet.config.StorageProperties;
 import com.inforepartie.projet.domain.entity.Photo;
-import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
 import com.inforepartie.projet.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.PhotoRepository;
@@ -60,7 +60,7 @@ class PhotoServiceTest {
     @Autowired
     private TestEntityManager em;
 
-    private Utilisateur alice;
+    private User alice;
 
     @BeforeEach
     void createOwner() {
@@ -141,8 +141,8 @@ class PhotoServiceTest {
     // ------------------------------------------------------------------ outils
 
     /** Crée un utilisateur en base. */
-    private Utilisateur user(String username) {
-        Utilisateur user = new Utilisateur();
+    private User user(String username) {
+        User user = new User();
         user.setUsername(username);
         user.setEmail(username + "@example.com");
         user.setPasswordHash("pas-un-vrai-hash");

@@ -8,30 +8,27 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 
-/** Un seul partage par couple photo / utilisateur. */
 @Entity
-@Table(name = "partage",
-        uniqueConstraints = @UniqueConstraint(name = "uk_photo_user", columnNames = {"photo_id", "user_id"}))
+@Table(name = "commentaire")
 @Getter
 @Setter
 @NoArgsConstructor
-public class Partage {
+public class Comment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String text;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "photo_id", nullable = false)
     private Photo photo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
-    private Utilisateur user;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "permission_level", nullable = false)
-    private PermissionLevel permissionLevel = PermissionLevel.READ;
+    @JoinColumn(name = "author_id", nullable = false)
+    private User author;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

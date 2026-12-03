@@ -1,7 +1,7 @@
 package com.inforepartie.projet;
 
 import com.inforepartie.projet.domain.entity.Photo;
-import com.inforepartie.projet.domain.entity.Utilisateur;
+import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.repository.PhotoRepository;
 import com.inforepartie.projet.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,7 +116,7 @@ class PhotoUploadIntegrationTest {
     // ------------------------------------------------------------------ outils
 
     private void saveUser(String username) {
-        Utilisateur user = new Utilisateur();
+        User user = new User();
         user.setUsername(username);
         user.setEmail(username + "@example.com");
         user.setPasswordHash("pas-un-vrai-hash");
