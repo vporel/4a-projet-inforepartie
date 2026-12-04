@@ -5,3 +5,9 @@
 .auth-card {
   max-width: 28rem;
 }
+
+/* Miniatures de la galerie : même hauteur pour toutes, l'image est recadrée et non déformée */
+.photo-thumb {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}

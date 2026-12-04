@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Envoyer une photo</title>
+  </head>
+  <body>
+    <main class="container flex-grow-1 d-flex align-items-center justify-content-center py-5">
+      <div class="card auth-card w-100 border-0 shadow-sm">
+        <div class="card-body p-4 p-sm-5">
+          <h1 class="h3 text-center mb-4">Envoyer une photo</h1>
+          <p class="text-center small mb-4"><a th:href="@{/photos}">&laquo; Retour à mes photos</a></p>
+
+          <!--/* enctype multipart : obligatoire pour envoyer un fichier.
+               th:action (et pas action) : Thymeleaf ajoute le jeton CSRF caché, sinon Spring Security répond 403. */-->
+          <form th:action="@{/photos}" th:object="${form}" method="post" enctype="multipart/form-data">
+              <div class="mb-3">
+                <label for="file" class="form-label">Image</label>
+                <!--/* accept : simple confort pour le navigateur, le vrai contrôle est fait côté serveur */-->
+                <input type="file" class="form-control" id="file" name="file" th:errorclass="is-invalid"
+                       accept="image/jpeg,image/png,image/gif,image/webp" required />
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('file')}" th:errors="*{file}">Erreur</div>
+                <div class="form-text">JPEG, PNG, GIF ou WebP, 10 Mo maximum.</div>
+              </div>
+              <div class="mb-3">
+                <label for="title" class="form-label">Titre</label>
+                <input type="text" class="form-control" th:field="*{title}" th:errorclass="is-invalid" maxlength="100" required />
+                <!--/* th:errors : message de @NotBlank / @Size, échappé par Thymeleaf */-->
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Erreur</div>
+              </div>
+              <div class="mb-3">
+                <label for="description" class="form-label">Description (facultative)</label>
+                <textarea class="form-control" th:field="*{description}" th:errorclass="is-invalid" maxlength="2000" rows="4"></textarea>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Erreur</div>
+              </div>
+              <fieldset class="mb-3">
+                <legend class="form-label fs-6">Visibilité</legend>
+                <div class="form-check form-check-inline" th:each="v : ${visibilities}">
+                  <input type="radio" class="form-check-input" th:field="*{visibility}" th:value="${v}" />
+                  <label class="form-check-label" th:for="${#ids.prev('visibility')}"
+                         th:text="${v.name() == 'PUBLIC'} ? 'Publique' : 'Privée'">Privée</label>
+                </div>
+              </fieldset>
+              <button type="submit" class="btn btn-primary w-100 mt-2">Envoyer</button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -7,8 +7,9 @@ COPY src ./src
 RUN mvn -B -q package -DskipTests
 
 # ---- Runtime ----
-FROM eclipse-temurin:17-jre-alpine
-RUN addgroup -S app && adduser -S app -G app \
+# Pas -alpine : cette variante n'existe pas pour ARM (Mac Apple Silicon)
+FROM eclipse-temurin:17-jre
+RUN groupadd --system app && useradd --system --gid app app \
  && mkdir -p /data/photos && chown -R app:app /data
 WORKDIR /app
 COPY --from=build /build/target/*.jar app.jar

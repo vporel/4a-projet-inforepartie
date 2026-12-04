@@ -1,0 +1,127 @@
+package com.inforepartie.projet.web.controller;
+
+import com.inforepartie.projet.domain.entity.Photo;
+import com.inforepartie.projet.domain.entity.User;
+import com.inforepartie.projet.domain.entity.Visibility;
+import com.inforepartie.projet.web.dto.PhotoUploadForm;
+import com.inforepartie.projet.repository.UserRepository;
+import com.inforepartie.projet.service.FileStorageService;
+import com.inforepartie.projet.service.PhotoService;
+import com.inforepartie.projet.service.StorageException;
+import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.security.Principal;
+
+/** Pages web des photos. Le contrôleur reste fin : le travail est fait par PhotoService. */
+@Controller
+@RequestMapping("/photos")
+public class PhotoController {
+
+    private final PhotoService photoService;
+    private final UserRepository userRepository;
+    private final FileStorageService storage;
+
+    public PhotoController(PhotoService photoService, UserRepository userRepository, FileStorageService storage) {
+        this.photoService = photoService;
+        this.userRepository = userRepository;
+        this.storage = storage;
+    }
+
+    /** Ajouté au modèle de CHAQUE page de ce contrôleur (choix de visibilité du formulaire). */
+    @ModelAttribute("visibilities")
+    public Visibility[] visibilities() {
+        return Visibility.values();
+    }
+
+    /**
+     * Galerie « Mes photos » : miniatures des photos de l'utilisateur connecté, 12 par page.
+     * /photos?page=1 affiche la 2e page (la numérotation commence à 0 côté Spring).
+     */
+    @GetMapping
+    public String myPhotos(@RequestParam(defaultValue = "0") int page, Principal principal, Model model) {
+        model.addAttribute("photos", photoService.findMine(principal.getName(), page));
+        model.addAttribute("mine", true);
+        return "photos/list"; // -> templates/photos/list.html
+    }
+
+    /** Galerie publique : les photos PUBLIC de tous les utilisateurs (même page HTML, avec le nom du propriétaire). */
+    @GetMapping("/public")
+    public String publicPhotos(@RequestParam(defaultValue = "0") int page, Model model) {
+        model.addAttribute("photos", photoService.findPublic(page));
+        model.addAttribute("mine", false);
+        return "photos/list";
+    }
+
+    /** Affiche le formulaire d'envoi, vide (visibilité « privée » cochée par défaut). */
+    @GetMapping("/new")
+    public String uploadForm(Model model) {
+        model.addAttribute("form", new PhotoUploadForm());
+        return "photos/upload"; // -> templates/photos/upload.html
+    }
+
+    /**
+     * Reçoit le formulaire. En cas d'erreur, on réaffiche la page avec les messages ;
+     * en cas de succès, on redirige (pattern Post/Redirect/Get : F5 ne renvoie pas la photo).
+     *
+     * @param principal utilisateur connecté, fourni par Spring Security
+     */
+    @PostMapping
+    public String upload(@Valid @ModelAttribute("form") PhotoUploadForm form, BindingResult result,
+                         Principal principal, RedirectAttributes redirect) {
+        if (result.hasErrors()) {
+            return "photos/upload"; // erreurs de @NotBlank, @Size...
+        }
+        User owner = userRepository.findByUsername(principal.getName())
+                .orElseThrow(() -> new IllegalStateException("Utilisateur connecté introuvable."));
+        try {
+            photoService.upload(form, owner);
+        } catch (StorageException e) {
+            // Fichier refusé (format, taille, illisible...) : message affiché sous le champ fichier
+            result.rejectValue("file", "storage", e.getMessage());
+            return "photos/upload";
+        }
+        redirect.addFlashAttribute("success", "Photo envoyée.");
+        return "redirect:/photos"; // la nouvelle photo apparaît en premier dans la galerie
+    }
+
+    /** Image en taille réelle, après vérification des droits. */
+    @GetMapping("/{id}/image")
+    public ResponseEntity<Resource> image(@PathVariable Long id, Principal principal) {
+        Photo photo = photoService.findViewable(id, principal.getName());
+        return serve(photo.getStorageFilename(), photo.getContentType());
+    }
+
+    /** Miniature (toujours en JPEG), après vérification des droits. */
+    @GetMapping("/{id}/thumbnail")
+    public ResponseEntity<Resource> thumbnail(@PathVariable Long id, Principal principal) {
+        Photo photo = photoService.findViewable(id, principal.getName());
+        if (photo.getThumbnailFilename() == null) { // pas de miniature : on renvoie l'original
+            return serve(photo.getStorageFilename(), photo.getContentType());
+        }
+        return serve(photo.getThumbnailFilename(), MediaType.IMAGE_JPEG_VALUE);
+    }
+
+    /**
+     * Envoie un fichier avec le type enregistré en base (détecté par Tika à l'envoi),
+     * jamais deviné à partir du nom. L'en-tête « X-Content-Type-Options: nosniff »
+     * (le navigateur ne doit pas deviner le type lui-même) est déjà ajouté par Spring Security.
+     */
+    private ResponseEntity<Resource> serve(String filename, String contentType) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(storage.load(filename));
+    }
+}
