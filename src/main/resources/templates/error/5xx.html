@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Internal error</title>
+  </head>
+  <body>
+    <!--/* Codes 5xx : erreur côté serveur. Le détail reste dans les logs, jamais dans la page (pas de trace Java). */-->
+    <main class="container flex-grow-1 d-flex flex-column align-items-center justify-content-center text-center py-5">
+      <i class="bi bi-bug display-1 text-primary"></i>
+      <p class="display-4 fw-bold mb-0" th:text="${status}">500</p>
+      <h1 class="h3">Internal error</h1>
+      <p class="text-body-secondary">Something went wrong. Please try again in a moment.</p>
+      <a class="btn btn-primary" th:href="@{/}">Back to home</a>
+    </main>
+  </body>
+</html>

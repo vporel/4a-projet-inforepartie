@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title>File too large</title>
+  </head>
+  <body>
+    <!--/* Spring Boot affiche cette page pour le code 413 : envoi refusé par Tomcat avant nos contrôleurs. */-->
+    <main class="container flex-grow-1 d-flex flex-column align-items-center justify-content-center text-center py-5">
+      <i class="bi bi-file-earmark-x display-1 text-primary"></i>
+      <p class="display-4 fw-bold mb-0" th:text="${status}">413</p>
+      <h1 class="h3">File too large</h1>
+      <p class="text-body-secondary">A photo must not be larger than <strong>10 MB</strong>.<br />
+        Make it smaller (or export it as JPEG), then try again.</p>
+      <a class="btn btn-primary" th:href="@{/photos/new}">Choose another photo</a>
+    </main>
+  </body>
+</html>
