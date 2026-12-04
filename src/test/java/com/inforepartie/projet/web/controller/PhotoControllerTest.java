@@ -23,6 +23,7 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.Instant;
 import java.util.List;
@@ -93,7 +94,7 @@ class PhotoControllerTest {
                         .param("title", "Vacances").param("visibility", "PUBLIC")
                         .with(csrf()))
                 .andExpect(redirectedUrl("/photos"))
-                .andExpect(flash().attribute("success", "Photo envoyée."));
+                .andExpect(flash().attribute("success", "Photo uploaded."));
 
         verify(photoService).upload(any(), same(alice)); // le propriétaire est bien l'utilisateur connecté
     }
@@ -114,7 +115,7 @@ class PhotoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("photos/upload"))
                 .andExpect(model().attributeHasFieldErrors("form", "title"))
-                .andExpect(content().string(containsString("Le titre est obligatoire.")));
+                .andExpect(content().string(containsString("Title is required.")));
 
         verify(photoService, never()).upload(any(), any());
     }
@@ -122,7 +123,7 @@ class PhotoControllerTest {
     @Test
     void refusedFileShowsMessageUnderFileField() throws Exception {
         when(photoService.upload(any(), any()))
-                .thenThrow(new StorageException("Format refusé : seuls JPEG, PNG, GIF et WebP sont acceptés."));
+                .thenThrow(new StorageException("Format not allowed: only JPEG, PNG, GIF and WebP are accepted."));
 
         mvc.perform(multipart("/photos").file(file)
                         .param("title", "Vacances").param("visibility", "PUBLIC")
@@ -132,7 +133,7 @@ class PhotoControllerTest {
                 .andExpect(model().attributeHasFieldErrors("form", "file"))
                 // Bootstrap cache le message si le champ n'a pas la classe is-invalid
                 .andExpect(content().string(containsString("is-invalid")))
-                .andExpect(content().string(containsString("Format refusé")));
+                .andExpect(content().string(containsString("Format not allowed")));
     }
 
     @Test
@@ -205,7 +206,7 @@ class PhotoControllerTest {
                 // le titre est échappé par Thymeleaf : affiché comme du texte, jamais exécuté
                 .andExpect(content().string(containsString("&lt;script&gt;alert(1)&lt;/script&gt;")))
                 .andExpect(content().string(not(containsString("<script>alert(1)"))))
-                .andExpect(content().string(not(containsString("Suivant")))); // une seule page : pas de pagination
+                .andExpect(content().string(not(containsString("Next")))); // une seule page : pas de pagination
     }
 
     @Test
@@ -214,7 +215,7 @@ class PhotoControllerTest {
 
         mvc.perform(get("/photos"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("aucune photo")));
+                .andExpect(content().string(containsString("any photos yet")));
     }
 
     @Test
@@ -256,10 +257,28 @@ class PhotoControllerTest {
         mvc.perform(get("/photos/public"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("photos/list"))
-                .andExpect(content().string(containsString("Photos publiques")))
-                .andExpect(content().string(containsString("par bob")))
+                .andExpect(content().string(containsString("Public photos")))
+                .andExpect(content().string(containsString("by bob")))
                 .andExpect(content().string(containsString("src=\"/photos/3/thumbnail\"")))
                 .andExpect(content().string(containsString("href=\"/photos/public?page=1\"")));
+    }
+
+    @Test
+    void tooLargeUploadReturnsToFormWithClearMessage() throws Exception {
+        when(photoService.upload(any(), any())).thenThrow(new MaxUploadSizeExceededException(10L * 1024 * 1024));
+
+        mvc.perform(multipart("/photos").file(file)
+                        .param("title", "Vacances").param("visibility", "PUBLIC")
+                        .with(csrf()))
+                .andExpect(redirectedUrl("/photos/new")) // GlobalExceptionHandler, pas une page technique
+                .andExpect(flash().attribute("error", "File too large: 10 MB maximum."));
+    }
+
+    @Test
+    void formPageGivesTheSizeLimitToTheBrowserCheck() throws Exception {
+        mvc.perform(get("/photos/new"))
+                .andExpect(content().string(containsString("data-max-bytes=\"10485760\"")))
+                .andExpect(content().string(containsString("id=\"file-size-error\"")));
     }
 
     /** Photo en mémoire (pas en base) : seul ce que le contrôleur lit compte. */

@@ -18,14 +18,14 @@ import org.springframework.web.multipart.MultipartFile;
 @Setter
 public class PhotoUploadForm {
 
-    @NotBlank(message = "Le titre est obligatoire.")
-    @Size(max = 100, message = "Le titre ne doit pas dépasser 100 caractères.") // VARCHAR(100)
+    @NotBlank(message = "Title is required.")
+    @Size(max = 100, message = "Title must be at most 100 characters.") // VARCHAR(100)
     private String title;
 
-    @Size(max = 2000, message = "La description ne doit pas dépasser 2000 caractères.")
+    @Size(max = 2000, message = "Description must be at most 2000 characters.")
     private String description;
 
-    @NotNull(message = "Choisissez une visibilité.")
+    @NotNull(message = "Choose a visibility.")
     private Visibility visibility = Visibility.PRIVATE; // privée par défaut
 
     /** Type, taille et contenu vérifiés par FileStorageService, pas ici. */

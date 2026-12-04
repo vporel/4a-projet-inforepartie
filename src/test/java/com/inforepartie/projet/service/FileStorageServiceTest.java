@@ -63,7 +63,7 @@ class FileStorageServiceTest {
 
         assertThatThrownBy(() -> storage.store(fake))
                 .isInstanceOf(StorageException.class)
-                .hasMessageContaining("Format refusé");
+                .hasMessageContaining("Format not allowed");
         assertThat(tempDir).isEmptyDirectory();      // rien n'a été écrit
     }
 
@@ -74,14 +74,14 @@ class FileStorageServiceTest {
 
         assertThatThrownBy(() -> storage.store(upload("image.png", svg.getBytes(StandardCharsets.UTF_8))))
                 .isInstanceOf(StorageException.class)
-                .hasMessageContaining("Format refusé");
+                .hasMessageContaining("Format not allowed");
     }
 
     @Test
     void rejectsEmptyFile() {
         assertThatThrownBy(() -> storage.store(upload("vide.jpg", new byte[0])))
                 .isInstanceOf(StorageException.class)
-                .hasMessage("Aucun fichier sélectionné.");
+                .hasMessage("No file selected.");
     }
 
     @Test
@@ -90,7 +90,7 @@ class FileStorageServiceTest {
 
         assertThatThrownBy(() -> storage.store(upload("grosse.jpg", tooBig)))
                 .isInstanceOf(StorageException.class)
-                .hasMessage("Fichier trop volumineux : 10 Mo maximum.");
+                .hasMessage("File too large: 10 MB maximum.");
         assertThat(tempDir).isEmptyDirectory();
     }
 
@@ -133,7 +133,7 @@ class FileStorageServiceTest {
 
         assertThatThrownBy(() -> storage.store(upload("bombe.png", bomb)))
                 .isInstanceOf(StorageException.class)
-                .hasMessageContaining("trop grande");
+                .hasMessageContaining("too large");
         assertThat(tempDir).isEmptyDirectory();
     }
 
@@ -144,7 +144,7 @@ class FileStorageServiceTest {
 
         assertThatThrownBy(() -> storage.store(upload("casse.png", corrupted)))
                 .isInstanceOf(StorageException.class)
-                .hasMessage("Image illisible.");
+                .hasMessage("Unreadable image.");
     }
 
     @Test

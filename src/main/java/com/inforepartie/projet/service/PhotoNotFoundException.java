@@ -8,6 +8,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 public class PhotoNotFoundException extends RuntimeException {
 
     public PhotoNotFoundException(Long id) {
-        super("Photo introuvable : " + id);
+        super("Photo not found: " + id);
     }
 }

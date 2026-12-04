@@ -37,7 +37,7 @@ public class AdminController {
     public String enableUser(@PathVariable Long userId, @AuthenticationPrincipal UserDetails userDetails) {
         User user = userService.getUserById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if(user.getUsername().equals(userDetails.getUsername())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vous ne pouvez pas activer votre propre compte");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot enable your own account");
         }
         userService.enableUser(userId);
         return "redirect:/admin/users";
@@ -47,7 +47,7 @@ public class AdminController {
     public String disableUser(@PathVariable Long userId, @AuthenticationPrincipal UserDetails userDetails) {
         User user = userService.getUserById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if(user.getUsername().equals(userDetails.getUsername())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vous ne pouvez pas désactiver votre propre compte");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot disable your own account");
         }
         userService.disableUser(userId);
         return "redirect:/admin/users";

@@ -40,6 +40,12 @@ public class PhotoController {
         this.storage = storage;
     }
 
+    /** Taille maximale d'une photo, pour la vérification dans le navigateur (une seule valeur, celle du serveur). */
+    @ModelAttribute("maxFileSize")
+    public long maxFileSize() {
+        return FileStorageService.MAX_FILE_SIZE;
+    }
+
     /** Ajouté au modèle de CHAQUE page de ce contrôleur (choix de visibilité du formulaire). */
     @ModelAttribute("visibilities")
     public Visibility[] visibilities() {
@@ -85,7 +91,7 @@ public class PhotoController {
             return "photos/upload"; // erreurs de @NotBlank, @Size...
         }
         User owner = userRepository.findByUsername(principal.getName())
-                .orElseThrow(() -> new IllegalStateException("Utilisateur connecté introuvable."));
+                .orElseThrow(() -> new IllegalStateException("Logged-in user not found."));
         try {
             photoService.upload(form, owner);
         } catch (StorageException e) {
@@ -93,7 +99,7 @@ public class PhotoController {
             result.rejectValue("file", "storage", e.getMessage());
             return "photos/upload";
         }
-        redirect.addFlashAttribute("success", "Photo envoyée.");
+        redirect.addFlashAttribute("success", "Photo uploaded.");
         return "redirect:/photos"; // la nouvelle photo apparaît en premier dans la galerie
     }
 

@@ -48,9 +48,9 @@ public class UserService implements UserDetailsService {
     @NullMarked
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("Identifiants invalides"));
+                .orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
         if(!user.isEnabled()) {
-            throw new UsernameNotFoundException("Compte désactivé");
+            throw new UsernameNotFoundException("Account disabled");
         }
         return org.springframework.security.core.userdetails.User
                 .withUsername(username)
@@ -69,14 +69,14 @@ public class UserService implements UserDetailsService {
 
     public void enableUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
         user.setEnabled(true);
         userRepository.save(user);
     }
 
     public void disableUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
         user.setEnabled(false);
         userRepository.save(user);
     }

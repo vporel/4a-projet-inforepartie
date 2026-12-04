@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{fragments/layout :: main-fragment(
           title = ~{::title},
           otherStaticResources = ~{},
@@ -11,13 +11,13 @@
   <body>
     <main class="container flex-grow-1 py-5">
       <section class="hero text-center text-white rounded-4 shadow-sm px-4 py-5 mb-5">
-        <h1 class="display-5 fw-bold">Partagez vos photos</h1>
-        <p class="lead mb-4">Organisez vos albums et choisissez avec qui les partager.</p>
+        <h1 class="display-5 fw-bold">Share your photos</h1>
+        <p class="lead mb-4">Organize your albums and choose who you share them with.</p>
         <div th:if="${!loggedIn}" class="d-flex flex-wrap justify-content-center gap-2">
-          <a class="btn btn-light btn-lg" th:href="@{/register}">Créer un compte</a>
-          <a class="btn btn-outline-light btn-lg" th:href="@{/login}">Se connecter</a>
+          <a class="btn btn-light btn-lg" th:href="@{/register}">Create an account</a>
+          <a class="btn btn-outline-light btn-lg" th:href="@{/login}">Log in</a>
         </div>
-        <a th:if="${loggedIn}" class="btn btn-light btn-lg" th:href="@{/photos}">Voir les photos</a>
+        <a th:if="${loggedIn}" class="btn btn-light btn-lg" th:href="@{/photos}">See the photos</a>
       </section>
       <div class="row g-4">
         <div class="col-md-4">
@@ -25,7 +25,7 @@
             <div class="card-body">
               <i class="bi bi-images fs-1 text-primary"></i>
               <h2 class="h5 mt-3">Albums</h2>
-              <p class="text-body-secondary mb-0">Regroupez vos photos par thème ou par événement.</p>
+              <p class="text-body-secondary mb-0">Group your photos by theme or event.</p>
             </div>
           </div>
         </div>
@@ -33,8 +33,8 @@
           <div class="card h-100 border-0 shadow-sm text-center p-3">
             <div class="card-body">
               <i class="bi bi-people fs-1 text-primary"></i>
-              <h2 class="h5 mt-3">Partage</h2>
-              <p class="text-body-secondary mb-0">Donnez accès à vos proches, avec les droits que vous choisissez.</p>
+              <h2 class="h5 mt-3">Sharing</h2>
+              <p class="text-body-secondary mb-0">Give your friends and family access, with the rights you choose.</p>
             </div>
           </div>
         </div>
@@ -42,8 +42,8 @@
           <div class="card h-100 border-0 shadow-sm text-center p-3">
             <div class="card-body">
               <i class="bi bi-chat-dots fs-1 text-primary"></i>
-              <h2 class="h5 mt-3">Commentaires</h2>
-              <p class="text-body-secondary mb-0">Échangez autour des photos partagées.</p>
+              <h2 class="h5 mt-3">Comments</h2>
+              <p class="text-body-secondary mb-0">Talk about shared photos.</p>
             </div>
           </div>
         </div>

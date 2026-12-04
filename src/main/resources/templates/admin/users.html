@@ -1,52 +1,52 @@
 <!DOCTYPE html>
-<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{fragments/layout :: main-fragment(
           title = ~{::title},
           otherStaticResources = ~{},
           mainContent = ~{::main})}">
   <head>
     <meta charset="UTF-8" />
-    <title>Liste des utilisateurs</title>
+    <title>User list</title>
   </head>
   <body>
     <main class="container flex-grow-1 py-5">
       <div class="d-flex align-items-center gap-2 mb-4">
-        <h1 class="h3 mb-0">Utilisateurs</h1>
+        <h1 class="h3 mb-0">Users</h1>
         <span class="badge rounded-pill text-bg-secondary" th:text="${#lists.size(users)}">0</span>
       </div>
-      <div class="alert alert-info" th:if="${#lists.isEmpty(users)}">Aucun utilisateur.</div>
+      <div class="alert alert-info" th:if="${#lists.isEmpty(users)}">No users.</div>
       <div class="card border-0 shadow-sm" th:unless="${#lists.isEmpty(users)}">
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
                 <th scope="col" class="ps-3">ID</th>
-                <th scope="col">Nom d'utilisateur</th>
-                <th scope="col">E-mail</th>
-                <th scope="col">Rôle</th>
-                <th scope="col">Statut</th>
+                <th scope="col">Username</th>
+                <th scope="col">Email</th>
+                <th scope="col">Role</th>
+                <th scope="col">Status</th>
                 <th scope="col" class="text-end pe-3">Actions</th>
               </tr>
             </thead>
             <tbody>
               <tr th:each="user : ${users}">
                 <td class="ps-3 text-body-secondary" th:text="${user.id}">1</td>
-                <td class="fw-semibold" th:text="${user.username}">nom utilisateur</td>
-                <td th:text="${user.email}">e-mail</td>
+                <td class="fw-semibold" th:text="${user.username}">username</td>
+                <td th:text="${user.email}">email</td>
                 <td>
                   <span class="badge" th:classappend="${user.role.name() == 'ADMIN'} ? 'text-bg-primary' : 'text-bg-secondary'"
                         th:text="${user.role}">role</span>
                 </td>
                 <td>
-                  <span th:if="${user.enabled}" class="badge text-bg-success">Activé</span>
-                  <span th:if="${!user.enabled}" class="badge text-bg-danger">Désactivé</span>
+                  <span th:if="${user.enabled}" class="badge text-bg-success">Enabled</span>
+                  <span th:if="${!user.enabled}" class="badge text-bg-danger">Disabled</span>
                 </td>
                 <td class="text-end pe-3">
                   <form th:action="@{/admin/users/{userId}/enable(userId=${user.id})}" method="post" th:if="${!user.enabled and user.role.name() != 'ADMIN'}">
-                    <button type="submit" class="btn btn-outline-success btn-sm">Activer</button>
+                    <button type="submit" class="btn btn-outline-success btn-sm">Enable</button>
                   </form>
                   <form th:action="@{/admin/users/{userId}/disable(userId=${user.id})}" method="post" th:if="${user.enabled and user.role.name() != 'ADMIN'}">
-                    <button type="submit" class="btn btn-outline-danger btn-sm">Désactiver</button>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Disable</button>
                   </form>
                 </td>
               </tr>

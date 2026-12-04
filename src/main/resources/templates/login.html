@@ -1,34 +1,34 @@
 <!DOCTYPE html>
-<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{fragments/layout :: main-fragment(
           title = ~{::title},
           otherStaticResources = ~{},
           mainContent = ~{::main})}">
   <head>
     <meta charset="UTF-8" />
-    <title>Connexion</title>
+    <title>Log in</title>
   </head>
   <body>
     <main class="container flex-grow-1 d-flex align-items-center justify-content-center py-5">
       <div class="card auth-card w-100 border-0 shadow-sm">
         <div class="card-body p-4 p-sm-5">
-          <h1 class="h3 text-center mb-4">Connexion</h1>
-          <div class="alert alert-danger" role="alert" th:if="${param.error}">Identifiants invalides. Veuillez réessayer.</div>
-          <div class="alert alert-success" role="status" th:if="${param.logout}">Vous êtes déconnecté.</div>
+          <h1 class="h3 text-center mb-4">Log in</h1>
+          <div class="alert alert-danger" role="alert" th:if="${param.error}">Invalid username or password. Please try again.</div>
+          <div class="alert alert-success" role="status" th:if="${param.logout}">You have been logged out.</div>
           <form th:action="@{/login}" th:object="${loginForm}" method="post">
               <div class="mb-3">
-                <label for="username" class="form-label">Nom d'utilisateur</label>
+                <label for="username" class="form-label">Username</label>
                 <input type="text" class="form-control" th:field="*{username}" th:errorclass="is-invalid" autocomplete="username" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">Erreur</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">Error</div>
               </div>
               <div class="mb-3">
-                <label for="password" class="form-label">Mot de passe</label>
+                <label for="password" class="form-label">Password</label>
                 <input type="password" class="form-control" th:field="*{password}" th:errorclass="is-invalid" autocomplete="current-password" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Erreur</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Error</div>
               </div>
-              <button type="submit" class="btn btn-primary w-100 mt-2">Se connecter</button>
+              <button type="submit" class="btn btn-primary w-100 mt-2">Log in</button>
           </form>
-          <p class="text-center text-body-secondary small mt-4 mb-0">Pas encore de compte ? <a th:href="@{/register}">Inscrivez-vous</a></p>
+          <p class="text-center text-body-secondary small mt-4 mb-0">No account yet? <a th:href="@{/register}">Sign up</a></p>
         </div>
       </div>
     </main>

@@ -77,7 +77,7 @@ public class PhotoService {
         boolean isPublic = photo.getVisibility() == Visibility.PUBLIC;
         boolean isOwner = photo.getOwner().getUsername().equals(username);
         if (!isPublic && !isOwner) {
-            throw new AccessDeniedException("Accès refusé à cette photo.");
+            throw new AccessDeniedException("Access denied to this photo.");
         }
         return photo;
     }

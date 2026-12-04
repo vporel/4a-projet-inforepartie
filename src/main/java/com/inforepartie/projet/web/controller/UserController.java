@@ -59,15 +59,15 @@ public class UserController {
 
     private boolean validateRegistrationForm(UserRegistrationForm registrationForm, BindingResult bindingResult) {
         if(!registrationForm.getPassword().equals(registrationForm.getConfirmPassword())) {
-            bindingResult.rejectValue("password", "password.mismatch", "Les mots de passe ne correspondent pas");
+            bindingResult.rejectValue("password", "password.mismatch", "Passwords do not match");
             return false;
         }
         if(userService.usernameExists(registrationForm.getUsername())) {
-            bindingResult.rejectValue("username", "username.duplicate", "Ce nom d'utilisateur est déjà utilisé");
+            bindingResult.rejectValue("username", "username.duplicate", "This username is already taken");
             return false;
         }
         if(userService.emailExists(registrationForm.getEmail())) {
-            bindingResult.rejectValue("email", "email.duplicate", "Cette adresse e-mail est déjà utilisée");
+            bindingResult.rejectValue("email", "email.duplicate", "This email address is already in use");
             return false;
         }
         return true;

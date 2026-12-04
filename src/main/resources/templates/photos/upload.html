@@ -1,19 +1,22 @@
 <!DOCTYPE html>
-<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{fragments/layout :: main-fragment(
           title = ~{::title},
           otherStaticResources = ~{},
           mainContent = ~{::main})}">
   <head>
     <meta charset="UTF-8" />
-    <title>Envoyer une photo</title>
+    <title>Upload a photo</title>
   </head>
   <body>
     <main class="container flex-grow-1 d-flex align-items-center justify-content-center py-5">
       <div class="card auth-card w-100 border-0 shadow-sm">
         <div class="card-body p-4 p-sm-5">
-          <h1 class="h3 text-center mb-4">Envoyer une photo</h1>
-          <p class="text-center small mb-4"><a th:href="@{/photos}">&laquo; Retour à mes photos</a></p>
+          <h1 class="h3 text-center mb-4">Upload a photo</h1>
+          <p class="text-center small mb-4"><a th:href="@{/photos}">&laquo; Back to my photos</a></p>
+
+          <!--/* Message transmis par GlobalExceptionHandler après une redirection (fichier trop gros) */-->
+          <div class="alert alert-danger" role="alert" th:if="${error}" th:text="${error}">File too large.</div>
 
           <!--/* enctype multipart : obligatoire pour envoyer un fichier.
                th:action (et pas action) : Thymeleaf ajoute le jeton CSRF caché, sinon Spring Security répond 403. */-->
@@ -21,32 +24,55 @@
               <div class="mb-3">
                 <label for="file" class="form-label">Image</label>
                 <!--/* accept : simple confort pour le navigateur, le vrai contrôle est fait côté serveur */-->
+                <!--/* data-max-bytes : la même limite que le serveur (maxFileSize, fourni par PhotoController), lue par le script plus bas */-->
                 <input type="file" class="form-control" id="file" name="file" th:errorclass="is-invalid"
+                       th:data-max-bytes="${maxFileSize}"
                        accept="image/jpeg,image/png,image/gif,image/webp" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('file')}" th:errors="*{file}">Erreur</div>
-                <div class="form-text">JPEG, PNG, GIF ou WebP, 10 Mo maximum.</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('file')}" th:errors="*{file}">Error</div>
+                <!--/* Rempli par le script si le fichier choisi est trop gros (aucun envoi n'a encore eu lieu) */-->
+                <div class="invalid-feedback" id="file-size-error"></div>
+                <div class="form-text">JPEG, PNG, GIF or WebP, 10 MB maximum.</div>
               </div>
               <div class="mb-3">
-                <label for="title" class="form-label">Titre</label>
+                <label for="title" class="form-label">Title</label>
                 <input type="text" class="form-control" th:field="*{title}" th:errorclass="is-invalid" maxlength="100" required />
                 <!--/* th:errors : message de @NotBlank / @Size, échappé par Thymeleaf */-->
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Erreur</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Error</div>
               </div>
               <div class="mb-3">
-                <label for="description" class="form-label">Description (facultative)</label>
+                <label for="description" class="form-label">Description (optional)</label>
                 <textarea class="form-control" th:field="*{description}" th:errorclass="is-invalid" maxlength="2000" rows="4"></textarea>
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Erreur</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Error</div>
               </div>
               <fieldset class="mb-3">
-                <legend class="form-label fs-6">Visibilité</legend>
+                <legend class="form-label fs-6">Visibility</legend>
                 <div class="form-check form-check-inline" th:each="v : ${visibilities}">
                   <input type="radio" class="form-check-input" th:field="*{visibility}" th:value="${v}" />
                   <label class="form-check-label" th:for="${#ids.prev('visibility')}"
-                         th:text="${v.name() == 'PUBLIC'} ? 'Publique' : 'Privée'">Privée</label>
+                         th:text="${v.name() == 'PUBLIC'} ? 'Public' : 'Private'">Private</label>
                 </div>
               </fieldset>
-              <button type="submit" class="btn btn-primary w-100 mt-2">Envoyer</button>
+              <button type="submit" class="btn btn-primary w-100 mt-2">Upload</button>
           </form>
+          <!--/* Vérification dans le navigateur, AVANT l'envoi : l'utilisateur voit tout de suite pourquoi,
+               sans attendre l'envoi de 15 Mo pour rien. Simple confort : le serveur vérifie de toute façon. */-->
+          <script>
+            (() => {
+              const input = document.getElementById('file');
+              const message = document.getElementById('file-size-error');
+              const max = Number(input.dataset.maxBytes);
+              input.addEventListener('change', () => {
+                const file = input.files[0];
+                const tooBig = file && file.size > max;
+                const text = tooBig
+                  ? `File too large: ${(file.size / 1048576).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB, ${max / 1048576} MB maximum.`
+                  : '';
+                input.setCustomValidity(text); // bloque l'envoi du formulaire tant que le fichier est trop gros
+                input.classList.toggle('is-invalid', tooBig);
+                message.textContent = text;
+              });
+            })();
+          </script>
         </div>
       </div>
     </main>

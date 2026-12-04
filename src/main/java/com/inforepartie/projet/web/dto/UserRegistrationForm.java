@@ -8,16 +8,16 @@ import lombok.Data;
 @Data
 public class UserRegistrationForm {
 
-    @NotBlank(message = "Le nom d'utilisateur est obligatoire")
-    @Size(min = 3, message = "Le nom d'utilisateur doit contenir au moins 3 caractères")
+    @NotBlank(message = "Username is required")
+    @Size(min = 3, message = "Username must be at least 3 characters")
     private String username;
 
     @Email
     private String email;
 
-    @Size(min = 6, message = "Le mot de passe doit contenir au moins 6 caractères")
+    @Size(min = 6, message = "Password must be at least 6 characters")
     private String password;
 
-    @NotBlank(message = "La confirmation du mot de passe est obligatoire")
+    @NotBlank(message = "Password confirmation is required")
     private String confirmPassword;
 }

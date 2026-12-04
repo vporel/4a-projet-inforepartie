@@ -1,44 +1,44 @@
 <!DOCTYPE html>
-<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{fragments/layout :: main-fragment(
           title = ~{::title},
           otherStaticResources = ~{},
           mainContent = ~{::main})}">
   <head>
     <meta charset="UTF-8" />
-    <title>Inscription</title>
+    <title>Sign up</title>
   </head>
   <body>
     <main class="container flex-grow-1 d-flex align-items-center justify-content-center py-5">
       <div class="card auth-card w-100 border-0 shadow-sm">
         <div class="card-body p-4 p-sm-5">
-          <h1 class="h3 text-center mb-4">Inscription</h1>
+          <h1 class="h3 text-center mb-4">Sign up</h1>
           <form th:action="@{/register}" th:object="${registrationForm}" method="post">
               <div class="mb-3">
-                <label for="username" class="form-label">Nom d'utilisateur</label>
+                <label for="username" class="form-label">Username</label>
                 <input type="text" class="form-control" th:field="*{username}" th:errorclass="is-invalid" autocomplete="username" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">Erreur</div>
-                <div class="form-text">Au moins 3 caractères.</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">Error</div>
+                <div class="form-text">At least 3 characters.</div>
               </div>
               <div class="mb-3">
-                <label for="email" class="form-label">E-mail</label>
+                <label for="email" class="form-label">Email</label>
                 <input type="email" class="form-control" th:field="*{email}" th:errorclass="is-invalid" autocomplete="email" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('email')}" th:errors="*{email}">Erreur</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('email')}" th:errors="*{email}">Error</div>
               </div>
               <div class="mb-3">
-                <label for="password" class="form-label">Mot de passe</label>
+                <label for="password" class="form-label">Password</label>
                 <input type="password" class="form-control" th:field="*{password}" th:errorclass="is-invalid" autocomplete="new-password" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Erreur</div>
-                <div class="form-text">Au moins 6 caractères.</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Error</div>
+                <div class="form-text">At least 6 characters.</div>
               </div>
               <div class="mb-3">
-                <label for="confirmPassword" class="form-label">Confirmation du mot de passe</label>
+                <label for="confirmPassword" class="form-label">Confirm password</label>
                 <input type="password" class="form-control" th:field="*{confirmPassword}" th:errorclass="is-invalid" autocomplete="new-password" required />
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Erreur</div>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Error</div>
               </div>
-              <button type="submit" class="btn btn-primary w-100 mt-2">S'inscrire</button>
+              <button type="submit" class="btn btn-primary w-100 mt-2">Sign up</button>
           </form>
-          <p class="text-center text-body-secondary small mt-4 mb-0">Déjà inscrit ? <a th:href="@{/login}">Connectez-vous</a></p>
+          <p class="text-center text-body-secondary small mt-4 mb-0">Already have an account? <a th:href="@{/login}">Log in</a></p>
         </div>
       </div>
     </main>

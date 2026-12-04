@@ -45,7 +45,7 @@ public class FileStorageService {
             "image/webp", "webp");
 
     /** Taille maximale d'une photo : 10 Mo (la limite Tomcat est un peu plus haute, voir application.properties). */
-    static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
+    public static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
 
     /**
      * Nombre maximal de pixels (largeur x hauteur), ex : 6000 x 4000 = 24 Mpx.
@@ -68,7 +68,7 @@ public class FileStorageService {
         try {
             Files.createDirectories(root); // ne fait rien si le dossier existe déjà
         } catch (IOException e) {
-            throw new StorageException("Impossible de créer le dossier de stockage.", e);
+            throw new StorageException("Cannot create the storage folder.", e);
         }
         // Enregistre les lecteurs d'images ajoutés par des bibliothèques (WebP de TwelveMonkeys).
         // Utile dans le jar Spring Boot, où ImageIO ne les trouve pas toujours tout seul.
@@ -82,10 +82,10 @@ public class FileStorageService {
      */
     public StoredFile store(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new StorageException("Aucun fichier sélectionné.");
+            throw new StorageException("No file selected.");
         }
         if (file.getSize() > MAX_FILE_SIZE) {
-            throw new StorageException("Fichier trop volumineux : 10 Mo maximum.");
+            throw new StorageException("File too large: 10 MB maximum.");
         }
         String contentType = detectContentType(file);
         checkDimensions(file);
@@ -96,9 +96,9 @@ public class FileStorageService {
         try (InputStream in = file.getInputStream()) {
             size = Files.copy(in, target); // sans REPLACE_EXISTING : n'écrase jamais un fichier
         } catch (FileAlreadyExistsException e) {
-            throw new StorageException("Échec de l'enregistrement, veuillez réessayer.", e);
+            throw new StorageException("Could not save the file, please try again.", e);
         } catch (IOException e) {
-            throw new StorageException("Échec de l'enregistrement du fichier.", e);
+            throw new StorageException("Could not save the file.", e);
         }
 
         try {
@@ -139,7 +139,7 @@ public class FileStorageService {
         try {
             return Files.deleteIfExists(resolveInside(filename));
         } catch (IOException e) {
-            throw new StorageException("Échec de la suppression du fichier.", e);
+            throw new StorageException("Could not delete the file.", e);
         }
     }
 
@@ -155,10 +155,10 @@ public class FileStorageService {
         try (InputStream in = file.getInputStream()) {
             detected = tika.detect(in);
         } catch (IOException e) {
-            throw new StorageException("Impossible de lire le fichier envoyé.", e);
+            throw new StorageException("Cannot read the uploaded file.", e);
         }
         if (!ALLOWED_TYPES.containsKey(detected)) {
-            throw new StorageException("Format refusé : seuls JPEG, PNG, GIF et WebP sont acceptés.");
+            throw new StorageException("Format not allowed: only JPEG, PNG, GIF and WebP are accepted.");
         }
         return detected;
     }
@@ -174,20 +174,20 @@ public class FileStorageService {
              ImageInputStream iis = new MemoryCacheImageInputStream(in)) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
             if (!readers.hasNext()) {
-                throw new StorageException("Image illisible.");
+                throw new StorageException("Unreadable image.");
             }
             ImageReader reader = readers.next();
             try {
                 reader.setInput(iis, true, true);
                 long pixels = (long) reader.getWidth(0) * reader.getHeight(0); // lit l'en-tête seulement
                 if (pixels > MAX_PIXELS) {
-                    throw new StorageException("Image trop grande : 25 millions de pixels maximum.");
+                    throw new StorageException("Image too large: 25 million pixels maximum.");
                 }
             } finally {
                 reader.dispose(); // libère les ressources du lecteur
             }
         } catch (IOException e) {
-            throw new StorageException("Image illisible.", e);
+            throw new StorageException("Unreadable image.", e);
         }
     }
 
@@ -202,10 +202,10 @@ public class FileStorageService {
         try {
             image = ImageIO.read(original.toFile()); // décode l'image (sans danger après checkDimensions)
         } catch (IOException e) {
-            throw new StorageException("Image illisible.", e);
+            throw new StorageException("Unreadable image.", e);
         }
         if (image == null) {
-            throw new StorageException("Image illisible.");
+            throw new StorageException("Unreadable image.");
         }
 
         // Petite image : on ne l'agrandit pas
@@ -230,7 +230,7 @@ public class FileStorageService {
             ImageIO.write(thumbnail, "jpg", out);
         } catch (IOException e) {
             deleteQuietly(target);
-            throw new StorageException("Échec de la création de la miniature.", e);
+            throw new StorageException("Could not create the thumbnail.", e);
         }
         return thumbnailFilename;
     }
@@ -253,12 +253,12 @@ public class FileStorageService {
             Path path = root.resolve(filename).normalize();
             // Le chemin doit être dans root, et pas root lui-même
             if (!path.startsWith(root) || path.equals(root)) {
-                throw new StorageException("Nom de fichier invalide.");
+                throw new StorageException("Invalid file name.");
             }
             return path;
         } catch (InvalidPathException e) {
             // Caractères interdits par le système de fichiers (ex : caractère nul)
-            throw new StorageException("Nom de fichier invalide.");
+            throw new StorageException("Invalid file name.");
         }
     }
 }
