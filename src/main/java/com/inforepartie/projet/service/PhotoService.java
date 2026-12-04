@@ -3,13 +3,22 @@ package com.inforepartie.projet.service;
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
+import com.inforepartie.projet.repository.AlbumRepository;
+import com.inforepartie.projet.repository.ShareRepository;
+import com.inforepartie.projet.web.dto.AlbumRef;
+import com.inforepartie.projet.web.dto.PhotoEditForm;
 import com.inforepartie.projet.web.dto.PhotoUploadForm;
+import com.inforepartie.projet.web.dto.PhotoView;
 import com.inforepartie.projet.repository.PhotoRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Objects;
 
@@ -23,12 +32,21 @@ public class PhotoService {
     /** Nombre de photos par page de la galerie (multiple de 2, 3 et 4 : grille toujours pleine). */
     static final int PAGE_SIZE = 12;
 
+    private static final Logger log = LoggerFactory.getLogger(PhotoService.class);
+
     private final PhotoRepository photoRepository;
     private final FileStorageService storage;
+    private final SecurityService security;
+    private final AlbumRepository albumRepository;
+    private final ShareRepository shareRepository;
 
-    public PhotoService(PhotoRepository photoRepository, FileStorageService storage) {
+    public PhotoService(PhotoRepository photoRepository, FileStorageService storage, SecurityService security,
+                        AlbumRepository albumRepository, ShareRepository shareRepository) {
         this.photoRepository = photoRepository;
         this.storage = storage;
+        this.security = security;
+        this.albumRepository = albumRepository;
+        this.shareRepository = shareRepository;
     }
 
     /**
@@ -64,22 +82,95 @@ public class PhotoService {
     }
 
     /**
-     * Renvoie une photo si l'utilisateur a le droit de la voir.
-     * Règle provisoire : le propriétaire, ou tout le monde si la photo est publique.
-     * Les partages (table partage) seront ajoutés avec le SecurityService.
+     * Renvoie une photo si l'utilisateur a le droit de la voir (tableau §5.3, ligne VIEW) :
+     * propriétaire, partage (READ, COMMENT ou ADMIN), ou photo publique.
      *
      * @throws PhotoNotFoundException si la photo n'existe pas (404)
      * @throws AccessDeniedException  si elle existe mais n'est pas visible (403)
      */
     @Transactional(readOnly = true) // owner est LAZY : il est chargé ici, dans la transaction
     public Photo findViewable(Long id, String username) {
-        Photo photo = photoRepository.findById(id).orElseThrow(() -> new PhotoNotFoundException(id));
-        boolean isPublic = photo.getVisibility() == Visibility.PUBLIC;
-        boolean isOwner = photo.getOwner().getUsername().equals(username);
-        if (!isPublic && !isOwner) {
-            throw new AccessDeniedException("Access denied to this photo.");
-        }
+        Photo photo = find(id);
+        security.check(PhotoAction.VIEW, photo, username);
         return photo;
+    }
+
+    /** Page d'une photo : ses informations, les boutons autorisés, et les albums (de l'utilisateur) qui la contiennent. */
+    @Transactional(readOnly = true)
+    public PhotoView getView(Long id, String username) {
+        Photo photo = findViewable(id, username);
+        var albums = albumRepository.findByOwnerUsernameAndPhotosIdOrderByNameAsc(username, id).stream()
+                .map(album -> new AlbumRef(album.getId(), album.getName()))
+                .toList();
+        return new PhotoView(photo.getId(), photo.getTitle(), photo.getDescription(), photo.getCreatedAt(),
+                photo.getVisibility(), photo.getOwner().getUsername(), photo.getOriginalFilename(),
+                photo.getSizeBytes(),
+                security.isOwner(photo, username),
+                security.can(PhotoAction.EDIT, photo, username),
+                security.can(PhotoAction.CHANGE_VISIBILITY, photo, username),
+                security.can(PhotoAction.DELETE, photo, username),
+                albums);
+    }
+
+    /** Formulaire de modification prérempli (titre, description, visibilité). */
+    @Transactional(readOnly = true)
+    public PhotoEditForm editForm(Long id, String username) {
+        Photo photo = find(id);
+        security.check(PhotoAction.EDIT, photo, username);
+        PhotoEditForm form = new PhotoEditForm();
+        form.setTitle(photo.getTitle());
+        form.setDescription(photo.getDescription());
+        form.setVisibility(photo.getVisibility());
+        return form;
+    }
+
+    /**
+     * Modifie titre et description (propriétaire ou partage ADMIN), et la visibilité (propriétaire seulement).
+     * Une visibilité envoyée par quelqu'un d'autre que le propriétaire est refusée (403), même si
+     * le champ n'était pas dans sa page : on ne fait jamais confiance à ce que le navigateur envoie.
+     */
+    @Transactional
+    public void update(Long id, PhotoEditForm form, String username) {
+        Photo photo = find(id);
+        security.check(PhotoAction.EDIT, photo, username);
+        Visibility visibility = form.getVisibility();
+        if (visibility != null && visibility != photo.getVisibility()) {
+            security.check(PhotoAction.CHANGE_VISIBILITY, photo, username);
+            photo.setVisibility(visibility);
+        }
+        photo.setTitle(form.getTitle().strip());
+        photo.setDescription(blankToNull(form.getDescription()));
+        // pas de save() : l'entité est « gérée » par JPA, ses changements sont écrits à la fin de la transaction
+    }
+
+    /**
+     * Supprime une photo (propriétaire seulement) : sa ligne en base, puis ses deux fichiers.
+     *
+     * Ordre choisi : la base d'abord, les fichiers APRÈS la validation (commit) de la transaction.
+     * - Si la base échoue, la transaction est annulée et les fichiers n'ont pas été touchés : rien n'est perdu.
+     * - Si la suppression d'un fichier échoue après le commit, il reste un fichier orphelin : invisible
+     *   (plus aucune ligne ne pointe dessus) et sans risque, il est seulement noté dans les logs.
+     * L'ordre inverse pourrait laisser une photo en base dont l'image n'existe plus (page cassée).
+     * Le ON DELETE CASCADE de la base supprime les lignes liées, jamais les fichiers : d'où ce code.
+     */
+    @Transactional
+    public void delete(Long id, String username) {
+        Photo photo = find(id);
+        security.check(PhotoAction.DELETE, photo, username);
+        String original = photo.getStorageFilename();
+        String thumbnail = photo.getThumbnailFilename();
+
+        // Lignes liées. La base le ferait seule (ON DELETE CASCADE), mais JPA doit aussi l'oublier
+        // (albums déjà chargés en mémoire) ; et la base H2 des tests n'a pas ces cascades.
+        albumRepository.findByPhotosId(id).forEach(album -> album.getPhotos().remove(photo));
+        shareRepository.deleteByPhotoId(id);
+        photoRepository.delete(photo);
+        photoRepository.flush(); // DELETE envoyé maintenant : une erreur SQL arrive ici, avant de toucher aux fichiers
+
+        runAfterCommit(() -> {
+            deleteFileAfterCommit(original);
+            deleteFileAfterCommit(thumbnail);
+        });
     }
 
     /**
@@ -99,6 +190,33 @@ public class PhotoService {
     public Page<Photo> findPublic(int page) {
         return photoRepository.findByVisibilityOrderByCreatedAtDescIdDesc(
                 Visibility.PUBLIC, PageRequest.of(Math.max(page, 0), PAGE_SIZE));
+    }
+
+    private Photo find(Long id) {
+        return photoRepository.findById(id).orElseThrow(() -> new PhotoNotFoundException(id));
+    }
+
+    /** Exécute l'action quand la transaction en cours est validée ; tout de suite s'il n'y en a pas. */
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
+    }
+
+    /** La photo n'existe déjà plus en base : un échec ici ne doit pas faire échouer la suppression. */
+    private void deleteFileAfterCommit(String filename) {
+        try {
+            storage.delete(filename);
+        } catch (RuntimeException e) {
+            log.warn("Fichier orphelin non supprimé : {}", filename, e);
+        }
     }
 
     /**

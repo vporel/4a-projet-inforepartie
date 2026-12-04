@@ -19,3 +19,14 @@
 .album-pick:has(input:checked) {
   outline: 3px solid var(--bs-primary);
 }
+
+/* Page d'une photo : l'image entière, jamais plus haute que l'écran */
+.photo-full {
+  max-height: 75vh;
+  object-fit: contain;
+}
+
+/* Garde les retours à la ligne tapés dans une description (sans interpréter de HTML) */
+.preserve-lines {
+  white-space: pre-line;
+}

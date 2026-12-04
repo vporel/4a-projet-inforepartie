@@ -3,7 +3,11 @@ package com.inforepartie.projet.web.controller;
 import com.inforepartie.projet.config.SecurityConfig;
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
+import com.inforepartie.projet.domain.entity.Visibility;
+import com.inforepartie.projet.web.dto.AlbumRef;
 import com.inforepartie.projet.web.dto.AlbumSummary;
+import com.inforepartie.projet.web.dto.PhotoEditForm;
+import com.inforepartie.projet.web.dto.PhotoView;
 import com.inforepartie.projet.repository.UserRepository;
 import com.inforepartie.projet.service.AlbumService;
 import com.inforepartie.projet.service.FileStorageService;
@@ -34,6 +38,7 @@ import java.util.Optional;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -254,7 +259,7 @@ class PhotoControllerTest {
         Photo photo = photo("abc.png", "image/png");
         photo.setId(3L);
         photo.setTitle("Montagne");
-        photo.setVisibility(com.inforepartie.projet.domain.entity.Visibility.PUBLIC);
+        photo.setVisibility(Visibility.PUBLIC);
         photo.setCreatedAt(Instant.now());
         photo.setOwner(bob);
         // 2 pages de 12 : le lien « Suivant » doit rester dans la galerie publique
@@ -335,6 +340,102 @@ class PhotoControllerTest {
 
         mvc.perform(get("/photos/public"))
                 .andExpect(content().string(not(containsString("Add to album"))));
+    }
+
+    @Test
+    void ownerSeesPhotoPageWithAllButtons() throws Exception {
+        when(photoService.getView(7L, "alice")).thenReturn(photoView(true, true, true, true));
+        when(albumService.findMine("alice")).thenReturn(List.of(new AlbumSummary(4L, "Vacances", null, 1, 7L)));
+
+        mvc.perform(get("/photos/7"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("photos/detail"))
+                .andExpect(content().string(containsString("src=\"/photos/7/image\"")))
+                .andExpect(content().string(containsString("Sunset&lt;b&gt;"))) // titre échappé
+                .andExpect(content().string(containsString("href=\"/photos/7/edit\"")))
+                .andExpect(content().string(containsString("action=\"/photos/7/delete\"")))
+                .andExpect(content().string(containsString("Add to album")))
+                .andExpect(content().string(containsString("href=\"/albums/4\""))) // « In albums »
+                .andExpect(content().string(containsString("1.9 MB")));             // 2 000 000 octets
+    }
+
+    @Test
+    void viewerOfPublicPhotoSeesNoButtons() throws Exception {
+        when(photoService.getView(7L, "alice")).thenReturn(photoView(false, false, false, false));
+
+        mvc.perform(get("/photos/7"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("bob"))) // propriétaire affiché
+                .andExpect(content().string(not(containsString("/photos/7/edit"))))
+                .andExpect(content().string(not(containsString("/photos/7/delete"))))
+                .andExpect(content().string(not(containsString("Add to album"))));
+    }
+
+    @Test
+    void photoPageOfInaccessiblePhotoIsForbidden() throws Exception {
+        when(photoService.getView(7L, "alice")).thenThrow(new AccessDeniedException("refusé"));
+
+        mvc.perform(get("/photos/7")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void editFormIsPrefilledAndHidesVisibilityForSharedAdmin() throws Exception {
+        PhotoEditForm form = new PhotoEditForm();
+        form.setTitle("Sunset");
+        when(photoService.editForm(7L, "alice")).thenReturn(form);
+        when(photoService.getView(7L, "alice")).thenReturn(photoView(false, true, false, false)); // partage ADMIN
+
+        mvc.perform(get("/photos/7/edit"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("photos/edit"))
+                .andExpect(content().string(containsString("value=\"Sunset\"")))
+                .andExpect(content().string(not(containsString("name=\"visibility\""))));
+    }
+
+    @Test
+    void validEditSavesAndReturnsToPhoto() throws Exception {
+        mvc.perform(post("/photos/7/edit").param("title", "New title").param("description", "Hello")
+                        .param("visibility", "PUBLIC").with(csrf()))
+                .andExpect(redirectedUrl("/photos/7"))
+                .andExpect(flash().attribute("success", "Photo updated."));
+
+        verify(photoService).update(eq(7L), any(PhotoEditForm.class), eq("alice"));
+    }
+
+    @Test
+    void blankTitleInEditShowsError() throws Exception {
+        when(photoService.getView(7L, "alice")).thenReturn(photoView(true, true, true, true));
+
+        mvc.perform(post("/photos/7/edit").param("title", " ").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("photos/edit"))
+                .andExpect(content().string(containsString("Title is required.")));
+
+        verify(photoService, never()).update(any(), any(), any());
+    }
+
+    @Test
+    void deleteRedirectsToMyPhotos() throws Exception {
+        mvc.perform(post("/photos/7/delete").with(csrf()))
+                .andExpect(redirectedUrl("/photos"))
+                .andExpect(flash().attribute("success", "Photo deleted."));
+
+        verify(photoService).delete(7L, "alice");
+    }
+
+    @Test
+    void deleteWithoutCsrfOrRightsIsForbidden() throws Exception {
+        mvc.perform(post("/photos/7/delete")).andExpect(status().isForbidden()); // pas de jeton CSRF
+        verify(photoService, never()).delete(any(), any());
+
+        org.mockito.Mockito.doThrow(new AccessDeniedException("refusé")).when(photoService).delete(7L, "alice");
+        mvc.perform(post("/photos/7/delete").with(csrf())).andExpect(status().isForbidden());
+    }
+
+    private static PhotoView photoView(boolean mine, boolean canEdit, boolean canChangeVisibility, boolean canDelete) {
+        return new PhotoView(7L, "Sunset<b>", "A nice\nsunset", Instant.now(), Visibility.PUBLIC,
+                mine ? "alice" : "bob", "IMG_1.JPG", 2_000_000L, mine, canEdit, canChangeVisibility, canDelete,
+                mine ? List.of(new AlbumRef(4L, "Vacances")) : List.of());
     }
 
     /** Photo en mémoire (pas en base) : seul ce que le contrôleur lit compte. */

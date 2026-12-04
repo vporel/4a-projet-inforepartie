@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title th:text="${photo.title}">Photo</title>
+  </head>
+  <body>
+    <main class="container flex-grow-1 py-5">
+      <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb">
+          <li class="breadcrumb-item" th:if="${photo.mine}"><a th:href="@{/photos}">My photos</a></li>
+          <li class="breadcrumb-item" th:unless="${photo.mine}"><a th:href="@{/photos/public}">Public photos</a></li>
+          <li class="breadcrumb-item active text-truncate" aria-current="page" th:text="${photo.title}">Photo</li>
+        </ol>
+      </nav>
+
+      <div class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Photo updated.</div>
+
+      <div class="row g-4">
+        <!--/* ------------------------------------------------ l'image */-->
+        <div class="col-lg-8">
+          <a th:href="@{/photos/{id}/image(id=${photo.id})}" target="_blank" rel="noopener" title="Open full size">
+            <img class="w-100 rounded shadow-sm bg-dark photo-full" th:src="@{/photos/{id}/image(id=${photo.id})}"
+                 th:alt="${photo.title}" alt="" />
+          </a>
+        </div>
+
+        <!--/* ------------------------------------------------ informations et actions */-->
+        <div class="col-lg-4">
+          <h1 class="h3 text-break" th:text="${photo.title}">Title</h1>
+          <!--/* th:text échappe la description ; preserve-lines garde ses retours à la ligne */-->
+          <p class="preserve-lines text-break" th:if="${photo.description}" th:text="${photo.description}">Description</p>
+          <p class="text-body-secondary fst-italic" th:unless="${photo.description}">No description.</p>
+
+          <dl class="row small mb-4">
+            <dt class="col-5 text-body-secondary">Owner</dt>
+            <dd class="col-7" th:text="${photo.mine} ? 'You' : ${photo.ownerUsername}">alice</dd>
+            <dt class="col-5 text-body-secondary">Uploaded</dt>
+            <dd class="col-7" th:text="${#temporals.format(photo.createdAt, 'dd/MM/yyyy HH:mm')}">01/01/2027</dd>
+            <dt class="col-5 text-body-secondary">Visibility</dt>
+            <dd class="col-7">
+              <span th:if="${photo.visibility.name() == 'PUBLIC'}" class="badge text-bg-success">Public</span>
+              <span th:if="${photo.visibility.name() == 'PRIVATE'}" class="badge text-bg-secondary">Private</span>
+            </dd>
+            <th:block th:if="${photo.mine}">
+              <dt class="col-5 text-body-secondary">File</dt>
+              <dd class="col-7 text-break" th:text="${photo.originalFilename} ?: '—'">IMG_1234.JPG</dd>
+              <dt class="col-5 text-body-secondary">Size</dt>
+              <!--/* Moins de 1 Mo : en Ko. 'POINT' : toujours « 1.5 », le site est en anglais */-->
+              <dd class="col-7" th:text="${photo.sizeBytes < 1048576}
+                  ? |${#numbers.formatDecimal(photo.sizeBytes / 1024.0, 1, 'NONE', 0, 'POINT')} KB|
+                  : |${#numbers.formatDecimal(photo.sizeBytes / 1048576.0, 1, 'NONE', 1, 'POINT')} MB|">1.0 MB</dd>
+              <dt class="col-5 text-body-secondary">In albums</dt>
+              <dd class="col-7">
+                <span th:if="${#lists.isEmpty(photo.albums)}" class="text-body-secondary">None</span>
+                <th:block th:each="album, it : ${photo.albums}">
+                  <a th:href="@{/albums/{id}(id=${album.id})}" th:text="${album.name}">Vacances</a><span th:unless="${it.last}">, </span>
+                </th:block>
+              </dd>
+            </th:block>
+          </dl>
+
+          <!--/* Boutons affichés selon les droits (tableau §5.3). Simple confort : le serveur revérifie tout. */-->
+          <div class="d-grid gap-2">
+            <a th:if="${photo.canEdit}" class="btn btn-primary" th:href="@{/photos/{id}/edit(id=${photo.id})}">
+              <i class="bi bi-pencil me-1"></i>Edit
+            </a>
+
+            <div class="dropdown" th:if="${photo.mine}">
+              <button class="btn btn-outline-secondary w-100 dropdown-toggle" type="button"
+                      data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-folder-plus me-1"></i>Add to album
+              </button>
+              <ul class="dropdown-menu w-100">
+                <li th:each="album : ${albums}">
+                  <form th:action="@{/photos/{id}/albums(id=${photo.id})}" method="post">
+                    <input type="hidden" name="albumId" th:value="${album.id}" />
+                    <input type="hidden" name="fromPhotoPage" value="true" />
+                    <button type="submit" class="dropdown-item text-truncate" th:text="${album.name}">Album</button>
+                  </form>
+                </li>
+                <li th:if="${#lists.isEmpty(albums)}"><span class="dropdown-item-text small text-body-secondary">No albums yet.</span></li>
+                <li><hr class="dropdown-divider" /></li>
+                <li><a class="dropdown-item small" th:href="@{/albums}"><i class="bi bi-plus-lg me-1"></i>New album</a></li>
+              </ul>
+            </div>
+
+            <!--/* confirm() : confort. La vraie protection : propriétaire vérifié côté serveur + jeton CSRF. */-->
+            <form th:if="${photo.canDelete}" th:action="@{/photos/{id}/delete(id=${photo.id})}" method="post"
+                  onsubmit="return confirm('Delete this photo? This cannot be undone.');">
+              <button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-trash me-1"></i>Delete</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

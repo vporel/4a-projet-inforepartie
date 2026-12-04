@@ -43,9 +43,9 @@
       <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
         <div class="col" th:each="photo : ${photos.content}">
           <div class="card h-100 border-0 shadow-sm">
-            <!--/* La miniature passe par le contrôleur (vérification des droits), jamais par un lien direct au fichier.
+            <!--/* Clic : page de la photo. La miniature passe par le contrôleur (droits vérifiés), jamais par un lien direct au fichier.
                  th:text / th:alt échappent le titre : pas de XSS même si le titre contient du HTML. */-->
-            <a th:href="@{/photos/{id}/image(id=${photo.id})}" target="_blank" rel="noopener">
+            <a th:href="@{/photos/{id}(id=${photo.id})}">
               <img class="card-img-top photo-thumb" loading="lazy"
                    th:src="@{/photos/{id}/thumbnail(id=${photo.id})}" th:alt="${photo.title}" alt="" />
             </a>

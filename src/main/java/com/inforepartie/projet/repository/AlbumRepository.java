@@ -16,4 +16,10 @@ public interface AlbumRepository extends JpaRepository<Album, Long> {
      */
     @EntityGraph(attributePaths = "photos")
     List<Album> findByOwnerUsernameOrderByCreatedAtDescIdDesc(String username);
+
+    /** Les albums de cet utilisateur qui contiennent cette photo (page de la photo). */
+    List<Album> findByOwnerUsernameAndPhotosIdOrderByNameAsc(String username, Long photoId);
+
+    /** Tous les albums qui contiennent cette photo (pour l'en retirer avant de la supprimer). */
+    List<Album> findByPhotosId(Long photoId);
 }

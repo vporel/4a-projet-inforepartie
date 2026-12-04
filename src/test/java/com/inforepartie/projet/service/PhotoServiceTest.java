@@ -1,10 +1,17 @@
 package com.inforepartie.projet.service;
 
 import com.inforepartie.projet.config.StorageProperties;
+import com.inforepartie.projet.domain.entity.Album;
+import com.inforepartie.projet.domain.entity.PermissionLevel;
 import com.inforepartie.projet.domain.entity.Photo;
+import com.inforepartie.projet.domain.entity.Share;
 import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
+import com.inforepartie.projet.web.dto.PhotoEditForm;
 import com.inforepartie.projet.web.dto.PhotoUploadForm;
+import com.inforepartie.projet.web.dto.PhotoView;
+import com.inforepartie.projet.repository.AlbumRepository;
+import com.inforepartie.projet.repository.ShareRepository;
 import com.inforepartie.projet.repository.PhotoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +26,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.transaction.TestTransaction;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -37,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Chaque test tourne dans une transaction annulée à la fin : la base repart vide.
  */
 @DataJpaTest
-@Import({PhotoService.class, FileStorageService.class})
+@Import({PhotoService.class, FileStorageService.class, SecurityService.class})
 @EnableConfigurationProperties(StorageProperties.class)
 class PhotoServiceTest {
 
@@ -56,6 +64,12 @@ class PhotoServiceTest {
 
     @Autowired
     private PhotoRepository photoRepository;
+
+    @Autowired
+    private AlbumRepository albumRepository;
+
+    @Autowired
+    private ShareRepository shareRepository;
 
     /** Écrit directement en base (en attendant le UserRepository de vporel). */
     @Autowired
@@ -181,12 +195,159 @@ class PhotoServiceTest {
         assertThat(page.getContent()).containsExactly(bobPublic, alicePublic); // jamais la photo privée
     }
 
+    @Test
+    void sharedUserCanViewPrivatePhoto() throws IOException {
+        Photo photo = photoService.upload(form("Privée", png(), "a.png"), alice);
+        share(photo, "bob", PermissionLevel.READ);
+
+        assertThat(photoService.findViewable(photo.getId(), "bob")).isSameAs(photo); // plus de 403 grâce au partage
+    }
+
+    @Test
+    void viewTellsWhichButtonsToShow() throws IOException {
+        Photo photo = photoService.upload(form("Plage", png(), "a.png"), alice);
+        share(photo, "bob", PermissionLevel.ADMIN);
+
+        PhotoView forAlice = photoService.getView(photo.getId(), "alice");
+        PhotoView forBob = photoService.getView(photo.getId(), "bob");
+
+        assertThat(forAlice.mine()).isTrue();
+        assertThat(forAlice.canEdit()).isTrue();
+        assertThat(forAlice.canDelete()).isTrue();
+        assertThat(forBob.mine()).isFalse();
+        assertThat(forBob.canEdit()).isTrue();               // partage ADMIN : peut modifier...
+        assertThat(forBob.canChangeVisibility()).isFalse();  // ...mais pas la visibilité
+        assertThat(forBob.canDelete()).isFalse();            // ...ni supprimer
+    }
+
+    @Test
+    void ownerEditsTitleDescriptionAndVisibility() throws IOException {
+        Photo photo = photoService.upload(form("Ancien", png(), "a.png"), alice);
+
+        photoService.update(photo.getId(), edit("  Nouveau  ", "Une plage\nen été", Visibility.PUBLIC), "alice");
+
+        Photo inDb = photoRepository.findById(photo.getId()).orElseThrow();
+        assertThat(inDb.getTitle()).isEqualTo("Nouveau");
+        assertThat(inDb.getDescription()).isEqualTo("Une plage\nen été");
+        assertThat(inDb.getVisibility()).isEqualTo(Visibility.PUBLIC);
+    }
+
+    @Test
+    void sharedAdminCanEditTextButNotVisibility() throws IOException {
+        Photo photo = photoService.upload(form("Ancien", png(), "a.png"), alice);
+        share(photo, "bob", PermissionLevel.ADMIN);
+
+        photoService.update(photo.getId(), edit("Titre de bob", null, null), "bob"); // pas de visibilité : OK
+        assertThat(photo.getTitle()).isEqualTo("Titre de bob");
+
+        // Visibilité envoyée à la main : refusée, et rien n'est modifié
+        assertThatThrownBy(() -> photoService.update(photo.getId(), edit("Autre", null, Visibility.PUBLIC), "bob"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(photo.getTitle()).isEqualTo("Titre de bob");
+        assertThat(photo.getVisibility()).isEqualTo(Visibility.PRIVATE);
+    }
+
+    @Test
+    void readOrPublicViewerCannotEdit() throws IOException {
+        PhotoUploadForm publicForm = form("Publique", png(), "a.png");
+        publicForm.setVisibility(Visibility.PUBLIC);
+        Photo photo = photoService.upload(publicForm, alice);
+
+        assertThatThrownBy(() -> photoService.update(photo.getId(), edit("Piraté", null, null), "bob"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> photoService.editForm(photo.getId(), "bob"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void onlyOwnerCanDelete() throws IOException {
+        Photo photo = photoService.upload(form("Plage", png(), "a.png"), alice);
+        share(photo, "bob", PermissionLevel.ADMIN); // même un partage ADMIN ne peut pas supprimer
+
+        assertThatThrownBy(() -> photoService.delete(photo.getId(), "bob")).isInstanceOf(AccessDeniedException.class);
+        assertThat(photoRepository.existsById(photo.getId())).isTrue();
+    }
+
+    @Test
+    void deleteRemovesRowLinksAndFilesAfterCommit() throws IOException {
+        try {
+            Photo photo = photoService.upload(form("Plage", png(), "a.png"), alice);
+            Album album = new Album();
+            album.setName("Vacances");
+            album.setOwner(alice);
+            album.getPhotos().add(photo);
+            em.persist(album);
+            share(photo, "bob", PermissionLevel.READ);
+            Path original = storageDir.resolve(photo.getStorageFilename());
+            Path thumbnail = storageDir.resolve(photo.getThumbnailFilename());
+            TestTransaction.flagForCommit(); // on valide pour de vrai : les fichiers ne partent qu'après un commit
+            TestTransaction.end();
+
+            TestTransaction.start();
+            photoService.delete(photo.getId(), "alice");
+            assertThat(original).exists(); // pas encore : la transaction n'est pas validée
+            TestTransaction.flagForCommit();
+            TestTransaction.end();
+
+            assertThat(original).doesNotExist();
+            assertThat(thumbnail).doesNotExist();
+            TestTransaction.start();
+            assertThat(photoRepository.existsById(photo.getId())).isFalse();
+            assertThat(shareRepository.count()).isZero();
+            assertThat(albumRepository.findById(album.getId()).orElseThrow().getPhotos()).isEmpty(); // album gardé, vide
+        } finally {
+            // Ces données ont été validées : le rollback automatique ne les enlèvera pas, on fait le ménage
+            if (!TestTransaction.isActive()) {
+                TestTransaction.start();
+            }
+            albumRepository.deleteAll();
+            shareRepository.deleteAll();
+            photoRepository.deleteAll();
+            em.flush(); // ces DELETE d'abord, sinon les utilisateurs sont encore référencés
+            em.getEntityManager().createQuery("delete from User").executeUpdate();
+            TestTransaction.flagForCommit();
+            TestTransaction.end();
+            TestTransaction.start(); // JUnit/Spring attend une transaction ouverte à la fin du test
+        }
+    }
+
+    @Test
+    void deleteRolledBackKeepsFiles() throws IOException {
+        Photo photo = photoService.upload(form("Plage", png(), "a.png"), alice);
+        Path original = storageDir.resolve(photo.getStorageFilename());
+
+        photoService.delete(photo.getId(), "alice");
+        TestTransaction.flagForRollback(); // la base annule : la photo existe toujours...
+        TestTransaction.end();
+
+        assertThat(original).exists(); // ...et son image aussi (pas de photo cassée)
+        TestTransaction.start();
+    }
+
     // ------------------------------------------------------------------ outils
 
     private Long bobId() {
         return em.getEntityManager()
                 .createQuery("select u.id from User u where u.username = 'bob'", Long.class)
                 .getSingleResult();
+    }
+
+    private void share(Photo photo, String username, PermissionLevel level) {
+        Share share = new Share();
+        share.setPhoto(photo);
+        share.setUser(em.getEntityManager()
+                .createQuery("select u from User u where u.username = :u", User.class)
+                .setParameter("u", username).getSingleResult());
+        share.setPermissionLevel(level);
+        em.persist(share);
+    }
+
+    private static PhotoEditForm edit(String title, String description, Visibility visibility) {
+        PhotoEditForm form = new PhotoEditForm();
+        form.setTitle(title);
+        form.setDescription(description);
+        form.setVisibility(visibility);
+        return form;
     }
 
     /** Crée un utilisateur en base. */

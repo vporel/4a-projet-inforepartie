@@ -40,7 +40,7 @@
       <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 mb-5">
         <div class="col" th:each="photo : ${album.photos}">
           <div class="card h-100 border-0 shadow-sm">
-            <a th:href="@{/photos/{id}/image(id=${photo.id})}" target="_blank" rel="noopener">
+            <a th:href="@{/photos/{id}(id=${photo.id})}">
               <img class="card-img-top photo-thumb" loading="lazy" alt=""
                    th:src="@{/photos/{id}/thumbnail(id=${photo.id})}" th:alt="${photo.title}" />
             </a>
