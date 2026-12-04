@@ -36,3 +36,6 @@ build/
 
 # Photos envoyées en local
 uploads/
+
+# macOS
+.DS_Store
