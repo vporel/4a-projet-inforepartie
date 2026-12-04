@@ -197,6 +197,79 @@ class FileStorageServiceTest {
     }
 
     /** Fichier envoyé avec un Content-Type mensonger : le service doit l'ignorer. */
+    @Test
+    void thumbnailOfSidewaysPhoneJpegIsTurnedUpright() throws IOException {
+        // Comme un téléphone tenu debout : pixels enregistrés en 600x400, EXIF Orientation = 6
+        byte[] jpeg = withExifOrientation(image("jpg", 600, 400), 6);
+
+        StoredFile stored = storage.store(upload("IMG_1234.JPG", jpeg));
+
+        BufferedImage thumb = ImageIO.read(tempDir.resolve(stored.thumbnailFilename()).toFile());
+        assertThat(thumb.getWidth()).isEqualTo(300);
+        assertThat(thumb.getHeight()).isEqualTo(450); // affichée 400x600 (portrait) -> 300x450
+        assertThat(Files.readAllBytes(tempDir.resolve(stored.storageFilename()))).isEqualTo(jpeg); // original intact
+    }
+
+    @Test
+    void readsOrientationAndDefaultsTo1() throws IOException {
+        Path rotated = tempDir.resolve("rotated.jpg");
+        Files.write(rotated, withExifOrientation(image("jpg", 20, 10), 8));
+        Path plain = tempDir.resolve("plain.png");
+        Files.write(plain, image("png"));
+
+        assertThat(FileStorageService.readOrientation(rotated)).isEqualTo(8);
+        assertThat(FileStorageService.readOrientation(plain)).isEqualTo(1); // pas d'EXIF
+    }
+
+    /**
+     * Les 8 orientations EXIF : on suit le coin rouge (en haut à gauche dans le fichier)
+     * et on vérifie où il se retrouve une fois l'image remise droite.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "1, 3, 2, top-left",
+            "2, 3, 2, top-right",
+            "3, 3, 2, bottom-right",
+            "4, 3, 2, bottom-left",
+            "5, 2, 3, top-left",
+            "6, 2, 3, top-right",
+            "7, 2, 3, bottom-right",
+            "8, 2, 3, bottom-left"
+    })
+    void applyOrientationPutsEachCornerInPlace(int orientation, int width, int height, String redCorner) {
+        BufferedImage stored = new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB); // noire, 3 de large
+        stored.setRGB(0, 0, 0xFF0000);                                              // coin rouge
+
+        BufferedImage upright = FileStorageService.applyOrientation(stored, orientation);
+
+        assertThat(upright.getWidth()).isEqualTo(width);
+        assertThat(upright.getHeight()).isEqualTo(height);
+        int x = redCorner.endsWith("left") ? 0 : width - 1;
+        int y = redCorner.startsWith("top") ? 0 : height - 1;
+        assertThat(upright.getRGB(x, y) & 0xFFFFFF).isEqualTo(0xFF0000);
+    }
+
+    /**
+     * Ajoute à un JPEG un bloc EXIF minimal (APP1) contenant seulement l'étiquette Orientation,
+     * comme le font les appareils photo. Structure : "Exif" + en-tête TIFF + 1 entrée (0x0112).
+     */
+    private static byte[] withExifOrientation(byte[] jpeg, int orientation) {
+        byte[] tiff = {
+                'M', 'M', 0, 42, 0, 0, 0, 8,        // en-tête TIFF (gros-boutiste), 1er répertoire à l'octet 8
+                0, 1,                               // 1 entrée
+                0x01, 0x12, 0, 3, 0, 0, 0, 1,       // étiquette 0x0112 (Orientation), type SHORT, 1 valeur
+                0, (byte) orientation, 0, 0,        // la valeur
+                0, 0, 0, 0                          // pas de répertoire suivant
+        };
+        byte[] exifHeader = {'E', 'x', 'i', 'f', 0, 0};
+        int length = 2 + exifHeader.length + tiff.length; // la longueur du segment se compte elle-même
+        ByteBuffer out = ByteBuffer.allocate(jpeg.length + 2 + length);
+        out.put(jpeg, 0, 2);                                 // SOI (FF D8)
+        out.put((byte) 0xFF).put((byte) 0xE1).putShort((short) length).put(exifHeader).put(tiff);
+        out.put(jpeg, 2, jpeg.length - 2);                   // reste du JPEG d'origine
+        return out.array();
+    }
+
     private static MockMultipartFile upload(String originalName, byte[] content) {
         return new MockMultipartFile("file", originalName, "image/jpeg", content);
     }

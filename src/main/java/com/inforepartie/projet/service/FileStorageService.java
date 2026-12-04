@@ -1,5 +1,9 @@
 package com.inforepartie.projet.service;
 
+import com.drew.imaging.ImageMetadataReader;
+import com.drew.imaging.ImageProcessingException;
+import com.drew.metadata.MetadataException;
+import com.drew.metadata.exif.ExifIFD0Directory;
 import com.inforepartie.projet.config.StorageProperties;
 import org.apache.tika.Tika;
 import org.springframework.core.io.FileSystemResource;
@@ -208,21 +212,33 @@ public class FileStorageService {
             throw new StorageException("Unreadable image.");
         }
 
-        // Petite image : on ne l'agrandit pas
-        int width = Math.min(THUMBNAIL_WIDTH, image.getWidth());
-        int height = Math.max(1, Math.round((float) image.getHeight() * width / image.getWidth()));
+        // Les téléphones enregistrent les pixels toujours dans le même sens et ajoutent une étiquette EXIF
+        // « Orientation » (ex. 6 = tourner de 90° pour l'afficher). Le navigateur l'applique à l'original,
+        // mais ImageIO l'ignore : sans ce traitement, la miniature serait couchée.
+        int orientation = readOrientation(original);
+        boolean sideways = orientation >= 5; // 5 à 8 : un quart de tour, largeur et hauteur s'échangent
+        int shownWidth = sideways ? image.getHeight() : image.getWidth();
+        int shownHeight = sideways ? image.getWidth() : image.getHeight();
 
+        // Taille de la miniature TELLE QU'AFFICHÉE ; une petite image n'est pas agrandie
+        int width = Math.min(THUMBNAIL_WIDTH, shownWidth);
+        int height = Math.max(1, Math.round((float) shownHeight * width / shownWidth));
+
+        // On réduit d'abord (dans le sens d'origine), puis on tourne la petite image : beaucoup moins de calcul.
         // TYPE_INT_RGB : pas de transparence, car le JPEG ne la gère pas
-        BufferedImage thumbnail = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = thumbnail.createGraphics();
+        int scaledWidth = sideways ? height : width;
+        int scaledHeight = sideways ? width : height;
+        BufferedImage scaled = new BufferedImage(scaledWidth, scaledHeight, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = scaled.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             g.setColor(Color.WHITE);
-            g.fillRect(0, 0, width, height);                  // fond blanc sous les zones transparentes
-            g.drawImage(image, 0, 0, width, height, null);    // redimensionne en dessinant
+            g.fillRect(0, 0, scaledWidth, scaledHeight);                  // fond blanc sous les zones transparentes
+            g.drawImage(image, 0, 0, scaledWidth, scaledHeight, null);    // redimensionne en dessinant
         } finally {
             g.dispose();
         }
+        BufferedImage thumbnail = applyOrientation(scaled, orientation);
 
         String thumbnailFilename = UUID.randomUUID() + ".jpg";
         Path target = resolveInside(thumbnailFilename);
@@ -233,6 +249,56 @@ public class FileStorageService {
             throw new StorageException("Could not create the thumbnail.", e);
         }
         return thumbnailFilename;
+    }
+
+    /**
+     * Valeur EXIF « Orientation » (1 à 8) de l'image, ou 1 (= image déjà droite) si elle n'en a pas
+     * ou si les métadonnées sont illisibles : une étiquette abîmée ne doit pas faire échouer l'envoi.
+     */
+    static int readOrientation(Path image) {
+        try {
+            ExifIFD0Directory exif = ImageMetadataReader.readMetadata(image.toFile())
+                    .getFirstDirectoryOfType(ExifIFD0Directory.class);
+            if (exif != null && exif.containsTag(ExifIFD0Directory.TAG_ORIENTATION)) {
+                int orientation = exif.getInt(ExifIFD0Directory.TAG_ORIENTATION);
+                return orientation >= 1 && orientation <= 8 ? orientation : 1;
+            }
+        } catch (ImageProcessingException | IOException | MetadataException e) {
+            // pas d'EXIF exploitable : on garde l'image telle quelle
+        }
+        return 1;
+    }
+
+    /**
+     * Remet l'image dans le sens d'affichage indiqué par l'orientation EXIF.
+     * Chaque pixel (x, y) de l'image enregistrée (largeur w, hauteur h) va à sa place affichée :
+     * 2 = miroir, 3 = demi-tour, 4 = miroir vertical, 5 = transposée,
+     * 6 = quart de tour à droite, 7 = transverse, 8 = quart de tour à gauche.
+     * Fait pixel par pixel : simple à vérifier, et rapide sur une miniature de 300 pixels de large.
+     */
+    static BufferedImage applyOrientation(BufferedImage image, int orientation) {
+        if (orientation <= 1 || orientation > 8) {
+            return image;
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        boolean sideways = orientation >= 5;
+        BufferedImage result = new BufferedImage(sideways ? h : w, sideways ? w : h, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int rgb = image.getRGB(x, y);
+                switch (orientation) {
+                    case 2 -> result.setRGB(w - 1 - x, y, rgb);
+                    case 3 -> result.setRGB(w - 1 - x, h - 1 - y, rgb);
+                    case 4 -> result.setRGB(x, h - 1 - y, rgb);
+                    case 5 -> result.setRGB(y, x, rgb);
+                    case 6 -> result.setRGB(h - 1 - y, x, rgb);
+                    case 7 -> result.setRGB(h - 1 - y, w - 1 - x, rgb);
+                    default -> result.setRGB(y, w - 1 - x, rgb); // 8
+                }
+            }
+        }
+        return result;
     }
 
     /** Supprime un fichier sans lever d'erreur (utilisé pour nettoyer après un échec). */

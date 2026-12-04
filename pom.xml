@@ -83,6 +83,12 @@
             <artifactId>tika-core</artifactId>
             <version>4.2.0</version>
         </dependency>
+        <!-- Lecture de l'orientation EXIF (photos de téléphone) pour tourner la miniature dans le bon sens -->
+        <dependency>
+            <groupId>com.drewnoakes</groupId>
+            <artifactId>metadata-extractor</artifactId>
+            <version>2.19.0</version>
+        </dependency>
         <!-- Lecture du WebP par ImageIO (Java ne lit nativement que JPEG, PNG, GIF, BMP) -->
         <dependency>
             <groupId>com.twelvemonkeys.imageio</groupId>
