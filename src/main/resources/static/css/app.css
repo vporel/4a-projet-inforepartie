@@ -11,3 +11,11 @@
   aspect-ratio: 4 / 3;
   object-fit: cover;
 }
+
+/* Choix des photos à ajouter à un album : la carte entière est cliquable, bordure quand elle est cochée */
+.album-pick {
+  cursor: pointer;
+}
+.album-pick:has(input:checked) {
+  outline: 3px solid var(--bs-primary);
+}

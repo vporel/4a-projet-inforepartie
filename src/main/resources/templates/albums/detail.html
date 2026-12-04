@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title th:text="${album.name}">Album</title>
+  </head>
+  <body>
+    <main class="container flex-grow-1 py-5">
+      <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb">
+          <li class="breadcrumb-item"><a th:href="@{/albums}">My albums</a></li>
+          <li class="breadcrumb-item active" aria-current="page" th:text="${album.name}">Album</li>
+        </ol>
+      </nav>
+
+      <div class="d-flex flex-wrap align-items-start gap-2 mb-4">
+        <div class="me-auto">
+          <h1 class="h3 mb-1" th:text="${album.name}">Album</h1>
+          <p class="text-body-secondary mb-0" th:if="${album.description}" th:text="${album.description}">Description</p>
+        </div>
+        <!--/* confirm() : simple confort. La vraie protection est côté serveur (propriétaire + CSRF). */-->
+        <form th:action="@{/albums/{id}/delete(id=${album.id})}" method="post"
+              onsubmit="return confirm('Delete this album? The photos will not be deleted.');">
+          <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete album</button>
+        </form>
+      </div>
+
+      <div class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Photo added.</div>
+      <div class="alert alert-warning" role="alert" th:if="${error}" th:text="${error}">Select at least one photo.</div>
+
+      <!--/* ------------------------------------------------ photos de l'album */-->
+      <h2 class="h5 mb-3">
+        Photos <span class="badge rounded-pill text-bg-secondary" th:text="${#lists.size(album.photos)}">0</span>
+      </h2>
+      <div class="alert alert-info" th:if="${#lists.isEmpty(album.photos)}">This album is empty.</div>
+      <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 mb-5">
+        <div class="col" th:each="photo : ${album.photos}">
+          <div class="card h-100 border-0 shadow-sm">
+            <a th:href="@{/photos/{id}/image(id=${photo.id})}" target="_blank" rel="noopener">
+              <img class="card-img-top photo-thumb" loading="lazy" alt=""
+                   th:src="@{/photos/{id}/thumbnail(id=${photo.id})}" th:alt="${photo.title}" />
+            </a>
+            <div class="card-body p-2 d-flex align-items-center gap-2">
+              <span class="fw-semibold text-truncate me-auto" th:text="${photo.title}" th:title="${photo.title}">Title</span>
+              <form th:action="@{/albums/{id}/photos/{photoId}/remove(id=${album.id}, photoId=${photo.id})}" method="post">
+                <button type="submit" class="btn btn-outline-secondary btn-sm" title="Remove from album"
+                        aria-label="Remove from album"><i class="bi bi-x-lg"></i></button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!--/* ------------------------------------------------ ajout de photos */-->
+      <h2 class="h5 mb-3">Add photos</h2>
+      <div class="alert alert-info" th:if="${#lists.isEmpty(album.availablePhotos)}">
+        All your photos are already in this album.
+        <a class="alert-link" th:href="@{/photos/new}">Upload a photo</a>
+      </div>
+      <form th:unless="${#lists.isEmpty(album.availablePhotos)}"
+            th:action="@{/albums/{id}/photos(id=${album.id})}" method="post">
+        <div class="row row-cols-3 row-cols-md-4 row-cols-lg-6 g-2 mb-3">
+          <div class="col" th:each="photo : ${album.availablePhotos}">
+            <!--/* La case est dans le label : cliquer sur la miniature coche la photo */-->
+            <label class="card h-100 border-0 shadow-sm album-pick">
+              <img class="card-img-top photo-thumb" loading="lazy" alt=""
+                   th:src="@{/photos/{id}/thumbnail(id=${photo.id})}" />
+              <span class="card-body p-2 d-flex align-items-center gap-2 small">
+                <input class="form-check-input mt-0" type="checkbox" name="photoIds" th:value="${photo.id}" />
+                <span class="text-truncate" th:text="${photo.title}">Title</span>
+              </span>
+            </label>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Add selected photos</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -7,6 +7,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
+
 /**
  * Accès à la table photo.
  * JpaRepository fournit déjà save, findById, findAll, deleteById... :
@@ -29,4 +31,7 @@ public interface PhotoRepository extends JpaRepository<Photo, Long> {
      */
     @EntityGraph(attributePaths = "owner")
     Page<Photo> findByVisibilityOrderByCreatedAtDescIdDesc(Visibility visibility, Pageable pageable);
+
+    /** Toutes les photos d'un utilisateur, sans pagination (choix des photos à ranger dans un album). */
+    List<Photo> findByOwnerUsernameOrderByCreatedAtDescIdDesc(String username);
 }

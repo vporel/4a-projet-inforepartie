@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title>My albums</title>
+  </head>
+  <body>
+    <main class="container flex-grow-1 py-5">
+      <div class="d-flex align-items-center gap-2 mb-4">
+        <h1 class="h3 mb-0">My albums</h1>
+        <span class="badge rounded-pill text-bg-secondary" th:text="${#lists.size(albums)}">0</span>
+      </div>
+
+      <div class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Album deleted.</div>
+
+      <!--/* Création d'un album. th:action ajoute le jeton CSRF. */-->
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+          <h2 class="h6 mb-3">New album</h2>
+          <form th:action="@{/albums}" th:object="${form}" method="post" class="row g-2 align-items-start">
+            <div class="col-md-4">
+              <input type="text" class="form-control" th:field="*{name}" th:errorclass="is-invalid"
+                     placeholder="Name" aria-label="Name" maxlength="100" required />
+              <div class="invalid-feedback" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">Error</div>
+            </div>
+            <div class="col-md-6">
+              <input type="text" class="form-control" th:field="*{description}" th:errorclass="is-invalid"
+                     placeholder="Description (optional)" aria-label="Description" maxlength="2000" />
+              <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Error</div>
+            </div>
+            <div class="col-md-2 d-grid">
+              <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Create</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="alert alert-info" th:if="${#lists.isEmpty(albums)}">
+        You don't have any albums yet. Create one to group your photos.
+      </div>
+
+      <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+        <div class="col" th:each="album : ${albums}">
+          <a class="card h-100 border-0 shadow-sm text-decoration-none text-body" th:href="@{/albums/{id}(id=${album.id})}">
+            <!--/* Couverture : la miniature de la photo la plus récente, via le contrôleur (droits vérifiés) */-->
+            <img th:if="${album.coverPhotoId != null}" class="card-img-top photo-thumb" loading="lazy" alt=""
+                 th:src="@{/photos/{id}/thumbnail(id=${album.coverPhotoId})}" />
+            <div th:if="${album.coverPhotoId == null}"
+                 class="card-img-top photo-thumb d-flex align-items-center justify-content-center bg-secondary-subtle">
+              <i class="bi bi-images fs-1 text-body-secondary"></i>
+            </div>
+            <div class="card-body p-2">
+              <p class="fw-semibold text-truncate mb-1" th:text="${album.name}" th:title="${album.name}">Name</p>
+              <p class="small text-body-secondary mb-0"
+                 th:text="${album.photoCount} + (${album.photoCount} == 1 ? ' photo' : ' photos')">0 photos</p>
+            </div>
+          </a>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
