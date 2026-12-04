@@ -3,8 +3,10 @@ package com.inforepartie.projet.service;
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
-import com.inforepartie.projet.dto.PhotoUploadForm;
+import com.inforepartie.projet.web.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.PhotoRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,9 @@ public class PhotoService {
 
     /** Taille de la colonne original_filename (VARCHAR(255)). */
     private static final int MAX_FILENAME_LENGTH = 255;
+
+    /** Nombre de photos par page de la galerie (multiple de 2, 3 et 4 : grille toujours pleine). */
+    static final int PAGE_SIZE = 12;
 
     private final PhotoRepository photoRepository;
     private final FileStorageService storage;
@@ -75,6 +80,25 @@ public class PhotoService {
             throw new AccessDeniedException("Accès refusé à cette photo.");
         }
         return photo;
+    }
+
+    /**
+     * Les photos de l'utilisateur connecté, les plus récentes d'abord.
+     * Le nom vient de Spring Security (jamais d'un paramètre de l'URL) : impossible de lister celles d'un autre.
+     *
+     * @param page numéro de page, à partir de 0 ; une valeur négative est ramenée à 0
+     */
+    @Transactional(readOnly = true)
+    public Page<Photo> findMine(String username, int page) {
+        return photoRepository.findByOwnerUsernameOrderByCreatedAtDescIdDesc(
+                username, PageRequest.of(Math.max(page, 0), PAGE_SIZE));
+    }
+
+    /** Les photos publiques de tous les utilisateurs, les plus récentes d'abord. */
+    @Transactional(readOnly = true)
+    public Page<Photo> findPublic(int page) {
+        return photoRepository.findByVisibilityOrderByCreatedAtDescIdDesc(
+                Visibility.PUBLIC, PageRequest.of(Math.max(page, 0), PAGE_SIZE));
     }
 
     /**

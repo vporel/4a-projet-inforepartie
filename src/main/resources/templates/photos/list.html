@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: main-fragment(
+          title = ~{::title},
+          otherStaticResources = ~{},
+          mainContent = ~{::main})}">
+  <head>
+    <meta charset="UTF-8" />
+    <title th:text="${mine} ? 'Mes photos' : 'Photos publiques'">Mes photos</title>
+  </head>
+  <body>
+    <main class="container flex-grow-1 py-5">
+      <!--/* Même page pour les deux galeries : « mine » vaut true pour Mes photos, false pour Photos publiques */-->
+      <ul class="nav nav-tabs mb-4">
+        <li class="nav-item">
+          <a class="nav-link" th:classappend="${mine} ? 'active'" th:href="@{/photos}">Mes photos</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" th:classappend="${!mine} ? 'active'" th:href="@{/photos/public}">Photos publiques</a>
+        </li>
+      </ul>
+
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+        <h1 class="h3 mb-0" th:text="${mine} ? 'Mes photos' : 'Photos publiques'">Mes photos</h1>
+        <!--/* photos est une Page : getTotalElements() = nombre total, toutes pages confondues */-->
+        <span class="badge rounded-pill text-bg-secondary" th:text="${photos.totalElements}">0</span>
+        <a class="btn btn-primary ms-auto" th:href="@{/photos/new}">
+          <i class="bi bi-cloud-arrow-up me-1"></i>Envoyer une photo
+        </a>
+      </div>
+
+      <!--/* Message transmis après l'envoi (flash attribute), affiché une seule fois */-->
+      <div class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Photo envoyée.</div>
+
+      <div class="alert alert-info" th:if="${!mine and photos.totalElements == 0}">
+        Aucune photo publique pour le moment.
+      </div>
+      <div class="alert alert-info" th:if="${mine and photos.totalElements == 0}">
+        Vous n'avez encore envoyé aucune photo.
+        <a class="alert-link" th:href="@{/photos/new}">Envoyer la première</a>
+      </div>
+
+      <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+        <div class="col" th:each="photo : ${photos.content}">
+          <div class="card h-100 border-0 shadow-sm">
+            <!--/* La miniature passe par le contrôleur (vérification des droits), jamais par un lien direct au fichier.
+                 th:text / th:alt échappent le titre : pas de XSS même si le titre contient du HTML. */-->
+            <a th:href="@{/photos/{id}/image(id=${photo.id})}" target="_blank" rel="noopener">
+              <img class="card-img-top photo-thumb" loading="lazy"
+                   th:src="@{/photos/{id}/thumbnail(id=${photo.id})}" th:alt="${photo.title}" alt="" />
+            </a>
+            <div class="card-body p-2">
+              <p class="card-title fw-semibold text-truncate mb-1" th:text="${photo.title}" th:title="${photo.title}">Titre</p>
+              <div class="d-flex justify-content-between align-items-center small text-body-secondary">
+                <span th:text="${#temporals.format(photo.createdAt, 'dd/MM/yyyy')}">01/01/2027</span>
+                <th:block th:if="${mine}">
+                  <span th:if="${photo.visibility.name() == 'PUBLIC'}" class="badge text-bg-success">Publique</span>
+                  <span th:if="${photo.visibility.name() == 'PRIVATE'}" class="badge text-bg-secondary">Privée</span>
+                </th:block>
+                <!--/* Galerie publique : qui a envoyé la photo (owner chargé par l'@EntityGraph) */-->
+                <span th:unless="${mine}" class="text-truncate ms-2" th:text="|par ${photo.owner.username}|">par alice</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!--/* Pagination : affichée seulement s'il y a plus d'une page. number = page actuelle (à partir de 0) */-->
+      <nav class="d-flex justify-content-center align-items-center gap-3 mt-4" th:if="${photos.totalPages > 1}"
+           aria-label="Pages">
+        <a class="btn btn-outline-primary btn-sm" th:classappend="${photos.first} ? 'disabled'"
+           th:href="${mine} ? @{/photos(page=${photos.number - 1})} : @{/photos/public(page=${photos.number - 1})}">&laquo; Précédent</a>
+        <span class="text-body-secondary small"
+              th:text="|Page ${photos.number + 1} / ${photos.totalPages}|">Page 1 / 2</span>
+        <a class="btn btn-outline-primary btn-sm" th:classappend="${photos.last} ? 'disabled'"
+           th:href="${mine} ? @{/photos(page=${photos.number + 1})} : @{/photos/public(page=${photos.number + 1})}">Suivant &raquo;</a>
+      </nav>
+    </main>
+  </body>
+</html>

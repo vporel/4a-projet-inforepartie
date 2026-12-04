@@ -1,5 +1,6 @@
-package com.inforepartie.projet.controller;
+package com.inforepartie.projet.web.controller;
 
+import com.inforepartie.projet.config.SecurityConfig;
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.repository.UserRepository;
@@ -11,7 +12,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithAnonymousUser;
@@ -19,10 +24,12 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
@@ -44,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * mais pas la base. Les services sont remplacés par des « mocks » Mockito dont on choisit les réponses.
  */
 @WebMvcTest(PhotoController.class)
+@Import(SecurityConfig.class) // la vraie configuration de sécurité, pas celle par défaut
 @WithMockUser("alice") // chaque test est fait par un utilisateur connecté nommé alice
 class PhotoControllerTest {
 
@@ -74,7 +82,9 @@ class PhotoControllerTest {
         mvc.perform(get("/photos/new"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("photos/upload"))
-                .andExpect(content().string(containsString("name=\"_csrf\"")));
+                // le jeton du formulaire d'envoi, pas celui du bouton Déconnexion du layout
+                .andExpect(content().string(containsString(
+                        "enctype=\"multipart/form-data\"><input type=\"hidden\" name=\"_csrf\"")));
     }
 
     @Test
@@ -82,7 +92,7 @@ class PhotoControllerTest {
         mvc.perform(multipart("/photos").file(file)
                         .param("title", "Vacances").param("visibility", "PUBLIC")
                         .with(csrf()))
-                .andExpect(redirectedUrl("/photos/new"))
+                .andExpect(redirectedUrl("/photos"))
                 .andExpect(flash().attribute("success", "Photo envoyée."));
 
         verify(photoService).upload(any(), same(alice)); // le propriétaire est bien l'utilisateur connecté
@@ -120,6 +130,8 @@ class PhotoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("photos/upload"))
                 .andExpect(model().attributeHasFieldErrors("form", "file"))
+                // Bootstrap cache le message si le champ n'a pas la classe is-invalid
+                .andExpect(content().string(containsString("is-invalid")))
                 .andExpect(content().string(containsString("Format refusé")));
     }
 
@@ -129,8 +141,7 @@ class PhotoControllerTest {
         mvc.perform(multipart("/photos").file(file)
                         .param("title", "Vacances").param("visibility", "PUBLIC")
                         .with(csrf()))
-                // 401 avec la config de sécurité par défaut, 302 vers /login avec formLogin (config de vporel)
-                .andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(401, 302));
+                .andExpect(redirectedUrl("/login"));
 
         verify(photoService, never()).upload(any(), any());
     }
@@ -176,6 +187,79 @@ class PhotoControllerTest {
 
         mvc.perform(get("/photos/999/image"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void myPhotosPageShowsThumbnailsOfConnectedUser() throws Exception {
+        Photo photo = photo("abc.png", "image/png");
+        photo.setId(7L);
+        photo.setTitle("<script>alert(1)</script>"); // titre piégé
+        photo.setCreatedAt(Instant.parse("2027-01-08T10:00:00Z"));
+        when(photoService.findMine("alice", 0)).thenReturn(new PageImpl<>(List.of(photo), PageRequest.of(0, 12), 1));
+
+        mvc.perform(get("/photos"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("photos/list"))
+                .andExpect(content().string(containsString("src=\"/photos/7/thumbnail\"")))
+                .andExpect(content().string(containsString("08/01/2027")))
+                // le titre est échappé par Thymeleaf : affiché comme du texte, jamais exécuté
+                .andExpect(content().string(containsString("&lt;script&gt;alert(1)&lt;/script&gt;")))
+                .andExpect(content().string(not(containsString("<script>alert(1)"))))
+                .andExpect(content().string(not(containsString("Suivant")))); // une seule page : pas de pagination
+    }
+
+    @Test
+    void myPhotosPageWithoutPhotosShowsMessage() throws Exception {
+        when(photoService.findMine("alice", 0)).thenReturn(Page.empty(PageRequest.of(0, 12)));
+
+        mvc.perform(get("/photos"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("aucune photo")));
+    }
+
+    @Test
+    void secondPageHasPreviousAndNextLinks() throws Exception {
+        Photo photo = photo("abc.png", "image/png");
+        photo.setId(1L);
+        photo.setTitle("Vacances");
+        photo.setCreatedAt(Instant.now());
+        // page 2 (numéro 1) sur 3 : 12 + 12 + 1 = 25 photos au total
+        when(photoService.findMine("alice", 1)).thenReturn(new PageImpl<>(List.of(photo), PageRequest.of(1, 12), 25));
+
+        mvc.perform(get("/photos").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Page 2 / 3")))
+                .andExpect(content().string(containsString("href=\"/photos?page=0\"")))
+                .andExpect(content().string(containsString("href=\"/photos?page=2\"")));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void anonymousUserIsSentToLoginForMyPhotos() throws Exception {
+        mvc.perform(get("/photos"))
+                .andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void publicPhotosPageShowsOwnerName() throws Exception {
+        User bob = new User();
+        bob.setUsername("bob");
+        Photo photo = photo("abc.png", "image/png");
+        photo.setId(3L);
+        photo.setTitle("Montagne");
+        photo.setVisibility(com.inforepartie.projet.domain.entity.Visibility.PUBLIC);
+        photo.setCreatedAt(Instant.now());
+        photo.setOwner(bob);
+        // 2 pages de 12 : le lien « Suivant » doit rester dans la galerie publique
+        when(photoService.findPublic(0)).thenReturn(new PageImpl<>(List.of(photo), PageRequest.of(0, 12), 13));
+
+        mvc.perform(get("/photos/public"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("photos/list"))
+                .andExpect(content().string(containsString("Photos publiques")))
+                .andExpect(content().string(containsString("par bob")))
+                .andExpect(content().string(containsString("src=\"/photos/3/thumbnail\"")))
+                .andExpect(content().string(containsString("href=\"/photos/public?page=1\"")));
     }
 
     /** Photo en mémoire (pas en base) : seul ce que le contrôleur lit compte. */

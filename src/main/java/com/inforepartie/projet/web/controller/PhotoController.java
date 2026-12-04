@@ -1,9 +1,9 @@
-package com.inforepartie.projet.controller;
+package com.inforepartie.projet.web.controller;
 
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
-import com.inforepartie.projet.dto.PhotoUploadForm;
+import com.inforepartie.projet.web.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.UserRepository;
 import com.inforepartie.projet.service.FileStorageService;
 import com.inforepartie.projet.service.PhotoService;
@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
@@ -43,6 +44,25 @@ public class PhotoController {
     @ModelAttribute("visibilities")
     public Visibility[] visibilities() {
         return Visibility.values();
+    }
+
+    /**
+     * Galerie « Mes photos » : miniatures des photos de l'utilisateur connecté, 12 par page.
+     * /photos?page=1 affiche la 2e page (la numérotation commence à 0 côté Spring).
+     */
+    @GetMapping
+    public String myPhotos(@RequestParam(defaultValue = "0") int page, Principal principal, Model model) {
+        model.addAttribute("photos", photoService.findMine(principal.getName(), page));
+        model.addAttribute("mine", true);
+        return "photos/list"; // -> templates/photos/list.html
+    }
+
+    /** Galerie publique : les photos PUBLIC de tous les utilisateurs (même page HTML, avec le nom du propriétaire). */
+    @GetMapping("/public")
+    public String publicPhotos(@RequestParam(defaultValue = "0") int page, Model model) {
+        model.addAttribute("photos", photoService.findPublic(page));
+        model.addAttribute("mine", false);
+        return "photos/list";
     }
 
     /** Affiche le formulaire d'envoi, vide (visibilité « privée » cochée par défaut). */
@@ -74,7 +94,7 @@ public class PhotoController {
             return "photos/upload";
         }
         redirect.addFlashAttribute("success", "Photo envoyée.");
-        return "redirect:/photos/new"; // provisoire : la page de la photo n'existe pas encore
+        return "redirect:/photos"; // la nouvelle photo apparaît en premier dans la galerie
     }
 
     /** Image en taille réelle, après vérification des droits. */

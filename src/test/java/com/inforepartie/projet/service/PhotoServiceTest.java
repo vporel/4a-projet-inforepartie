@@ -4,7 +4,7 @@ import com.inforepartie.projet.config.StorageProperties;
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
-import com.inforepartie.projet.dto.PhotoUploadForm;
+import com.inforepartie.projet.web.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.PhotoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +14,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -138,7 +139,55 @@ class PhotoServiceTest {
                 .isInstanceOf(PhotoNotFoundException.class); // -> 404
     }
 
+    @Test
+    void findMineReturnsOnlyMyPhotosNewestFirst() throws IOException {
+        Photo first = photoService.upload(form("Première", png(), "a.png"), alice);
+        Photo second = photoService.upload(form("Deuxième", png(), "b.png"), alice);
+        photoService.upload(form("Celle de bob", png(), "c.png"), em.find(User.class, bobId()));
+
+        Page<Photo> mine = photoService.findMine("alice", 0);
+
+        assertThat(mine.getContent()).containsExactly(second, first); // la plus récente d'abord, pas celle de bob
+        assertThat(mine.getTotalElements()).isEqualTo(2);
+    }
+
+    @Test
+    void findMineIsSplitIntoPagesOf12() throws IOException {
+        for (int i = 0; i < 13; i++) {
+            photoService.upload(form("Photo " + i, png(), "a.png"), alice);
+        }
+
+        Page<Photo> page1 = photoService.findMine("alice", 0);
+        Page<Photo> page2 = photoService.findMine("alice", 1);
+
+        assertThat(page1.getContent()).hasSize(12);
+        assertThat(page2.getContent()).extracting(Photo::getTitle).containsExactly("Photo 0"); // la plus ancienne
+        assertThat(page1.getTotalPages()).isEqualTo(2);
+        assertThat(photoService.findMine("alice", -5).getNumber()).isZero(); // page négative -> première page
+    }
+
+    @Test
+    void findPublicReturnsPublicPhotosOfEveryone() throws IOException {
+        PhotoUploadForm publicForm = form("Publique d'alice", png(), "a.png");
+        publicForm.setVisibility(Visibility.PUBLIC);
+        Photo alicePublic = photoService.upload(publicForm, alice);
+        photoService.upload(form("Privée d'alice", png(), "b.png"), alice);
+        PhotoUploadForm bobForm = form("Publique de bob", png(), "c.png");
+        bobForm.setVisibility(Visibility.PUBLIC);
+        Photo bobPublic = photoService.upload(bobForm, em.find(User.class, bobId()));
+
+        Page<Photo> page = photoService.findPublic(0);
+
+        assertThat(page.getContent()).containsExactly(bobPublic, alicePublic); // jamais la photo privée
+    }
+
     // ------------------------------------------------------------------ outils
+
+    private Long bobId() {
+        return em.getEntityManager()
+                .createQuery("select u.id from User u where u.username = 'bob'", Long.class)
+                .getSingleResult();
+    }
 
     /** Crée un utilisateur en base. */
     private User user(String username) {

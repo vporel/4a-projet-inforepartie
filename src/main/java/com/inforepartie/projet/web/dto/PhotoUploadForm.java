@@ -1,4 +1,4 @@
-package com.inforepartie.projet.dto;
+package com.inforepartie.projet.web.dto;
 
 import com.inforepartie.projet.domain.entity.Visibility;
 import jakarta.validation.constraints.NotBlank;
