@@ -138,8 +138,8 @@ class AlbumServiceTest {
         Photo photo = photo(alice, "Plage");
         Long id = albumService.create(form("Vacances", null), "alice");
 
-        albumService.addPhotos(id, List.of(photo.getId(), photo.getId()), "alice");
-        albumService.addPhotos(id, List.of(photo.getId()), "alice");
+        assertThat(albumService.addPhotos(id, List.of(photo.getId(), photo.getId()), "alice")).isEqualTo(1);
+        assertThat(albumService.addPhotos(id, List.of(photo.getId()), "alice")).isZero(); // déjà dedans
         flushAndClear();
 
         assertThat(albumService.get(id, "alice").photos()).hasSize(1);

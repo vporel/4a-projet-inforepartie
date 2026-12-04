@@ -84,9 +84,11 @@ public class AlbumService {
     /**
      * Range des photos dans l'album. Chaque photo est vérifiée : un identifiant ajouté à la main
      * dans la requête (photo de quelqu'un d'autre) est refusé, et rien n'est ajouté.
+     *
+     * @return le nombre de photos réellement ajoutées (0 si elles y étaient déjà)
      */
     @Transactional
-    public void addPhotos(Long albumId, Collection<Long> photoIds, String username) {
+    public int addPhotos(Long albumId, Collection<Long> photoIds, String username) {
         Album album = findOwned(albumId, username);
         Set<Long> ids = new HashSet<>(photoIds); // doublons retirés
         List<Photo> photos = photoRepository.findAllById(ids);
@@ -96,7 +98,9 @@ public class AlbumService {
             throw new PhotoNotFoundException(ids.stream().filter(id -> !found.contains(id)).findFirst().orElse(null));
         }
         photos.forEach(photo -> security.checkPhotoOwner(photo, username)); // tout est vérifié AVANT d'ajouter
+        int before = album.getPhotos().size();
         album.getPhotos().addAll(photos); // Set : une photo déjà présente n'est pas ajoutée deux fois
+        return album.getPhotos().size() - before;
     }
 
     /** Retire une photo de l'album. La photo elle-même n'est pas supprimée. */

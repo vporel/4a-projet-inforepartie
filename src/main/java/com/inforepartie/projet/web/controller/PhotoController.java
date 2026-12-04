@@ -5,6 +5,7 @@ import com.inforepartie.projet.domain.entity.User;
 import com.inforepartie.projet.domain.entity.Visibility;
 import com.inforepartie.projet.web.dto.PhotoUploadForm;
 import com.inforepartie.projet.repository.UserRepository;
+import com.inforepartie.projet.service.AlbumService;
 import com.inforepartie.projet.service.FileStorageService;
 import com.inforepartie.projet.service.PhotoService;
 import com.inforepartie.projet.service.StorageException;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
+import java.util.List;
 
 /** Pages web des photos. Le contrôleur reste fin : le travail est fait par PhotoService. */
 @Controller
@@ -33,11 +35,14 @@ public class PhotoController {
     private final PhotoService photoService;
     private final UserRepository userRepository;
     private final FileStorageService storage;
+    private final AlbumService albumService;
 
-    public PhotoController(PhotoService photoService, UserRepository userRepository, FileStorageService storage) {
+    public PhotoController(PhotoService photoService, UserRepository userRepository, FileStorageService storage,
+                           AlbumService albumService) {
         this.photoService = photoService;
         this.userRepository = userRepository;
         this.storage = storage;
+        this.albumService = albumService;
     }
 
     /** Taille maximale d'une photo, pour la vérification dans le navigateur (une seule valeur, celle du serveur). */
@@ -59,8 +64,24 @@ public class PhotoController {
     @GetMapping
     public String myPhotos(@RequestParam(defaultValue = "0") int page, Principal principal, Model model) {
         model.addAttribute("photos", photoService.findMine(principal.getName(), page));
+        model.addAttribute("albums", albumService.findMine(principal.getName())); // menu « Add to album »
         model.addAttribute("mine", true);
         return "photos/list"; // -> templates/photos/list.html
+    }
+
+    /**
+     * Menu « Add to album » d'une carte : range la photo dans l'album choisi, puis revient à la même page
+     * de la galerie. Les droits sont vérifiés par AlbumService (album ET photo à l'utilisateur connecté).
+     * On ne redirige que vers /photos?page=N (un entier) : jamais vers une adresse fournie par la requête.
+     */
+    @PostMapping("/{id}/albums")
+    public String addToAlbum(@PathVariable Long id, @RequestParam Long albumId,
+                             @RequestParam(defaultValue = "0") int page,
+                             Principal principal, RedirectAttributes redirect) {
+        int added = albumService.addPhotos(albumId, List.of(id), principal.getName());
+        redirect.addFlashAttribute("success",
+                added > 0 ? "Photo added to the album." : "This photo is already in that album.");
+        return "redirect:/photos?page=" + Math.max(page, 0);
     }
 
     /** Galerie publique : les photos PUBLIC de tous les utilisateurs (même page HTML, avec le nom du propriétaire). */

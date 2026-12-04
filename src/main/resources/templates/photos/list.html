@@ -60,6 +60,27 @@
                 <!--/* Galerie publique : qui a envoyé la photo (owner chargé par l'@EntityGraph) */-->
                 <span th:unless="${mine}" class="text-truncate ms-2" th:text="|by ${photo.owner.username}|">by alice</span>
               </div>
+
+              <!--/* Menu « Add to album » (Mes photos seulement : on ne range que ses propres photos).
+                   Chaque album est un petit formulaire POST : th:action ajoute le jeton CSRF. */-->
+              <div class="dropdown mt-2" th:if="${mine}">
+                <button class="btn btn-outline-secondary btn-sm w-100 dropdown-toggle" type="button"
+                        data-bs-toggle="dropdown" aria-expanded="false">
+                  <i class="bi bi-folder-plus me-1"></i>Add to album
+                </button>
+                <ul class="dropdown-menu w-100">
+                  <li th:each="album : ${albums}">
+                    <form th:action="@{/photos/{id}/albums(id=${photo.id})}" method="post">
+                      <input type="hidden" name="albumId" th:value="${album.id}" />
+                      <input type="hidden" name="page" th:value="${photos.number}" />
+                      <button type="submit" class="dropdown-item text-truncate" th:text="${album.name}">Album</button>
+                    </form>
+                  </li>
+                  <li th:if="${#lists.isEmpty(albums)}"><span class="dropdown-item-text small text-body-secondary">No albums yet.</span></li>
+                  <li><hr class="dropdown-divider" /></li>
+                  <li><a class="dropdown-item small" th:href="@{/albums}"><i class="bi bi-plus-lg me-1"></i>New album</a></li>
+                </ul>
+              </div>
             </div>
           </div>
         </div>

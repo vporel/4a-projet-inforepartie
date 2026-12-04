@@ -3,7 +3,9 @@ package com.inforepartie.projet.web.controller;
 import com.inforepartie.projet.config.SecurityConfig;
 import com.inforepartie.projet.domain.entity.Photo;
 import com.inforepartie.projet.domain.entity.User;
+import com.inforepartie.projet.web.dto.AlbumSummary;
 import com.inforepartie.projet.repository.UserRepository;
+import com.inforepartie.projet.service.AlbumService;
 import com.inforepartie.projet.service.FileStorageService;
 import com.inforepartie.projet.service.PhotoNotFoundException;
 import com.inforepartie.projet.service.PhotoService;
@@ -39,6 +41,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -67,6 +70,9 @@ class PhotoControllerTest {
 
     @MockitoBean
     private FileStorageService storage;
+
+    @MockitoBean
+    private AlbumService albumService;
 
     private final User alice = new User();
 
@@ -279,6 +285,56 @@ class PhotoControllerTest {
         mvc.perform(get("/photos/new"))
                 .andExpect(content().string(containsString("data-max-bytes=\"10485760\"")))
                 .andExpect(content().string(containsString("id=\"file-size-error\"")));
+    }
+
+    @Test
+    void myPhotosHaveAnAddToAlbumMenuWithMyAlbums() throws Exception {
+        Photo photo = photo("abc.png", "image/png");
+        photo.setId(7L);
+        photo.setTitle("Plage");
+        photo.setCreatedAt(Instant.now());
+        when(photoService.findMine("alice", 0)).thenReturn(new PageImpl<>(List.of(photo), PageRequest.of(0, 12), 1));
+        when(albumService.findMine("alice")).thenReturn(List.of(new AlbumSummary(4L, "Vacances", null, 0, null)));
+
+        mvc.perform(get("/photos"))
+                .andExpect(content().string(containsString("Add to album")))
+                .andExpect(content().string(containsString("action=\"/photos/7/albums\"")))
+                .andExpect(content().string(containsString("name=\"albumId\" value=\"4\"")))
+                .andExpect(content().string(containsString(">Vacances</button>")));
+    }
+
+    @Test
+    void addToAlbumAddsThePhotoAndReturnsToTheSamePage() throws Exception {
+        when(albumService.addPhotos(4L, List.of(7L), "alice")).thenReturn(1);
+
+        mvc.perform(post("/photos/7/albums").param("albumId", "4").param("page", "2").with(csrf()))
+                .andExpect(redirectedUrl("/photos?page=2"))
+                .andExpect(flash().attribute("success", "Photo added to the album."));
+    }
+
+    @Test
+    void addingAPhotoAlreadyInTheAlbumSaysSo() throws Exception {
+        when(albumService.addPhotos(4L, List.of(7L), "alice")).thenReturn(0);
+
+        mvc.perform(post("/photos/7/albums").param("albumId", "4").with(csrf()))
+                .andExpect(redirectedUrl("/photos?page=0"))
+                .andExpect(flash().attribute("success", "This photo is already in that album."));
+    }
+
+    @Test
+    void addToSomeoneElsesAlbumIsForbidden() throws Exception {
+        when(albumService.addPhotos(4L, List.of(7L), "alice")).thenThrow(new AccessDeniedException("refusé"));
+
+        mvc.perform(post("/photos/7/albums").param("albumId", "4").with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void publicPhotosHaveNoAddToAlbumMenu() throws Exception {
+        when(photoService.findPublic(0)).thenReturn(Page.empty(PageRequest.of(0, 12)));
+
+        mvc.perform(get("/photos/public"))
+                .andExpect(content().string(not(containsString("Add to album"))));
     }
 
     /** Photo en mémoire (pas en base) : seul ce que le contrôleur lit compte. */
